@@ -46,6 +46,7 @@ export type Pet = {
   hunger: number; // 0 = starving, 100 = full
   joy: number; // 0 = sad, 100 = happy
   treats: number; // berries earned from goals, used to fill the bowl
+  golden: number; // golden berries from the daily bonus goal: fill the pet up completely
   points: Record<Category, number>; // goals done per category, decides the adult form
   bornAt: number | null;
 };
@@ -62,10 +63,23 @@ export type Save = {
   lastTick: number;
   lastOpenDay: string | null;
   bowlFull: boolean;
+  bowlGolden: boolean;
   seenIntro: boolean;
   sound: boolean;
   music: boolean;
+  hats: HatId[]; // unlocked by streaks
+  hat: HatId | null; // the one the pet wears
+  bestStreak: number;
 };
+
+// ---------- streak rewards ----------
+
+export type HatId = 'cap' | 'flowers' | 'crown';
+export const HATS: { id: HatId; days: number; name: string }[] = [
+  { id: 'cap', days: 3, name: 'Keps' },
+  { id: 'flowers', days: 7, name: 'Blomkrans' },
+  { id: 'crown', days: 30, name: 'Krona' },
+];
 
 export type Look = { stage: Stage; form: Category | null };
 export type SfxName = 'goal' | 'level' | 'eat' | 'evolve' | 'blip';
@@ -87,7 +101,7 @@ export function dayKey(d = new Date()): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
-function prevDay(key: string): string {
+export function prevDay(key: string): string {
   const [y, m, d] = key.split('-').map(Number);
   return dayKey(new Date(y, m - 1, d - 1));
 }
@@ -113,6 +127,7 @@ export function freshSave(now = Date.now()): Save {
       hunger: 100,
       joy: 100,
       treats: 0,
+      golden: 0,
       points: { body: 0, mind: 0, heart: 0, home: 0 },
       bornAt: null,
     },
@@ -122,9 +137,13 @@ export function freshSave(now = Date.now()): Save {
     lastTick: now,
     lastOpenDay: null,
     bowlFull: false,
+    bowlGolden: false,
     seenIntro: false,
     sound: true,
     music: true,
+    hats: [],
+    hat: null,
+    bestStreak: 0,
   };
 }
 
@@ -220,31 +239,91 @@ function checkEvolution(s: Save): GameEvent[] {
   return [{ kind: 'evolve', from, to: { stage: p.stage, form: p.form } }];
 }
 
-export function completeGoal(s: Save, id: string, now = Date.now()): GameEvent[] {
-  const goal = s.goals.find((g) => g.id === id);
-  if (!goal) return [];
+// ---------- daily bonus goal ----------
+
+export type Bonus = { id: string; title: string; category: Category; bonus: true };
+export const isBonusId = (id: string) => id.startsWith('bonus:');
+
+/** The day's bonus goal: picked from the suggestions by a hash of the date, skipping ones already on the list. */
+export function bonusFor(s: Save, day = dayKey()): Bonus {
+  let h = 2166136261;
+  for (const ch of day) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  h ^= h >>> 15;
+  const all = CATEGORY_ORDER.flatMap((c) => CATEGORIES[c].suggestions.map((title) => ({ title, category: c })));
+  const taken = new Set(s.goals.map((g) => g.title.toLowerCase()));
+  for (let i = 0; i < all.length; i++) {
+    const pick = all[((h >>> 0) + i * 7) % all.length];
+    if (!taken.has(pick.title.toLowerCase())) return { id: `bonus:${day}`, ...pick, bonus: true };
+  }
+  const pick = all[(h >>> 0) % all.length];
+  return { id: `bonus:${day}`, ...pick, bonus: true };
+}
+
+/** Goals done today that are on the player's own list (the bonus is counted separately). */
+export function regularDoneCount(s: Save, now = Date.now()): number {
+  return todaysDone(s, now).filter((c) => !isBonusId(c.id)).length;
+}
+
+// ---------- streaks ----------
+
+/** The streak as it stands now: it only counts if a goal was done today or yesterday. */
+export function currentStreak(s: Save, now = Date.now()): number {
   const today = dayKey(new Date(now));
+  return s.streak.last === today || s.streak.last === prevDay(today) ? s.streak.count : 0;
+}
+
+function bumpStreak(s: Save, today: string): GameEvent[] {
+  if (s.streak.last === today) return [];
+  s.streak.count = s.streak.last === prevDay(today) ? s.streak.count + 1 : 1;
+  s.streak.last = today;
+  s.bestStreak = Math.max(s.bestStreak, s.streak.count);
+  const events: GameEvent[] = [];
+  for (const hat of HATS) {
+    if (s.streak.count >= hat.days && !s.hats.includes(hat.id)) {
+      s.hats.push(hat.id);
+      s.hat = hat.id;
+      events.push({
+        kind: 'msg',
+        text: `${hat.days} dagar i rad! Du låste upp: ${hat.name}. ${s.pet.name} har den på sig nu (byt under STATUS).`,
+        sfx: 'level',
+      });
+    }
+  }
+  return events;
+}
+
+/** Days with at least one goal done, for the calendar: date key -> number of goals. */
+export function history(s: Save): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const [day, list] of Object.entries(s.done)) if (list.length) m.set(day, list.length);
+  return m;
+}
+
+export function completeGoal(s: Save, id: string, now = Date.now()): GameEvent[] {
+  const today = dayKey(new Date(now));
+  const bonus = id === `bonus:${today}` ? bonusFor(s, today) : null;
+  const goal = bonus ?? s.goals.find((g) => g.id === id);
+  if (!goal) return [];
   const list = (s.done[today] ??= []);
   if (list.some((c) => c.id === id)) return [];
 
   const p = s.pet;
   const name = p.name;
   const starving = p.stage !== 'egg' && p.hunger <= 0;
-  const gain = starving ? XP_PER_GOAL / 2 : XP_PER_GOAL;
+  const gain = (bonus ? 2 : 1) * (starving ? XP_PER_GOAL / 2 : XP_PER_GOAL);
   const before = levelOf(p.xp);
   list.push({ id, xp: gain });
   p.xp += gain;
-  p.treats += 1;
+  if (bonus) p.golden += 1;
+  else p.treats += 1;
   p.joy = clamp(p.joy + 8);
   p.points[goal.category] += 1;
 
-  if (s.streak.last !== today) {
-    s.streak.count = s.streak.last === prevDay(today) ? s.streak.count + 1 : 1;
-    s.streak.last = today;
-  }
-
   const events: GameEvent[] = [
-    { kind: 'msg', text: `Bra jobbat! "${goal.title}" klart. +1 bär och +${gain} XP.`, sfx: 'goal' },
+    bonus
+      ? { kind: 'msg', text: `Bonusmålet klart! "${goal.title}". +1 gyllene bär och dubbel XP: +${gain}.`, sfx: 'level' }
+      : { kind: 'msg', text: `Bra jobbat! "${goal.title}" klart. +1 bär och +${gain} XP.`, sfx: 'goal' },
+    ...bumpStreak(s, today),
   ];
   if (starving) events.push({ kind: 'msg', text: `${name} är för hungrig för att växa ordentligt. Mata den vid skålen!` });
   const after = levelOf(p.xp);
@@ -262,9 +341,10 @@ export function uncompleteGoal(s: Save, id: string, now = Date.now()): void {
   s.done[today] = list.filter((c) => c !== entry);
   const p = s.pet;
   p.xp = Math.max(0, p.xp - entry.xp);
-  p.treats = Math.max(0, p.treats - 1);
+  if (isBonusId(id)) p.golden = Math.max(0, p.golden - 1);
+  else p.treats = Math.max(0, p.treats - 1);
   p.joy = clamp(p.joy - 8);
-  const goal = s.goals.find((g) => g.id === id);
+  const goal = isBonusId(id) ? bonusFor(s, today) : s.goals.find((g) => g.id === id);
   if (goal) p.points[goal.category] = Math.max(0, p.points[goal.category] - 1);
   if (s.done[today].length === 0 && s.streak.last === today) {
     s.streak.count = Math.max(0, s.streak.count - 1);
@@ -282,17 +362,29 @@ export function removeGoal(s: Save, id: string): void {
   s.goals = s.goals.filter((g) => g.id !== id);
 }
 
-export type BowlResult = 'ok' | 'full' | 'empty-pocket';
+export type BowlResult = 'ok' | 'golden' | 'full' | 'empty-pocket';
+/** Put a berry in the bowl; golden berries go first. */
 export function fillBowl(s: Save): BowlResult {
   if (s.bowlFull) return 'full';
+  if (s.pet.golden > 0) {
+    s.pet.golden -= 1;
+    s.bowlFull = true;
+    s.bowlGolden = true;
+    return 'golden';
+  }
   if (s.pet.treats <= 0) return 'empty-pocket';
   s.pet.treats -= 1;
   s.bowlFull = true;
+  s.bowlGolden = false;
   return 'ok';
 }
 
-export function eat(s: Save): void {
+/** The pet eats what is in the bowl. Returns true if it was a golden berry. */
+export function eat(s: Save): boolean {
+  const golden = s.bowlGolden;
   s.bowlFull = false;
-  s.pet.hunger = clamp(s.pet.hunger + 30);
-  s.pet.joy = clamp(s.pet.joy + 4);
+  s.bowlGolden = false;
+  s.pet.hunger = golden ? 100 : clamp(s.pet.hunger + 30);
+  s.pet.joy = clamp(s.pet.joy + (golden ? 20 : 4));
+  return golden;
 }

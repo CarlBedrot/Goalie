@@ -22,11 +22,14 @@ Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `p
 - `src/menus.ts` – goals (START) and status (SELECT) overlays.
 - `src/input.ts` – keyboard controls (touch lives in main.ts). `src/sfx.ts` – Web Audio beeps and the shared AudioContext.
 - `src/music.ts` – procedural background loop (look-ahead scheduler). Audio can only start from a user gesture (`onGesture` in main.ts).
+- `src/push.ts` – Web Push subscribe flow (VAPID public key). `scripts/send-reminder.mjs` + `.github/workflows/reminders.yml` send scheduled reminders using the repo secrets `VAPID_PRIVATE_KEY` and `PUSH_SUBSCRIPTION`. Push handlers live in `public/sw.js`.
 - `scripts/make-icons.mjs` – writes PWA icons (dependency-free PNG encoder).
 
 ## Rules of the game (keep in sync with README)
 
 - Goal done → +1 berry, +10 XP (+5 if starving), +joy, +1 point in its category. Goals repeat daily; completions are stored per local date.
+- Daily bonus goal (`bonusFor`, id `bonus:<date>`): picked by a hash of the date from the suggestions; double XP and a golden berry instead of a regular one. Golden berries go in the bowl first and fill hunger to 100.
+- Streak: +1 per day with any goal done (`bumpStreak`); hats unlock at 3/7/30 days (`HATS`) and stay unlocked. `currentStreak()` is 0 once a day is missed.
 - Level = floor(sqrt(xp/10)) + 1. Egg hatches on first goal, child at level 4, adult at level 8 with form = most-points category.
 - Hunger empties in 36 h, joy in 72 h (twice as fast while starving). Eggs don't decay.
 - Night is 21:00–07:00 local time (`isNight`): world dims, pet sleeps unless the bowl is full. Snow Dec–Feb (`isWinter`).

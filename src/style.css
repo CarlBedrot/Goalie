@@ -350,3 +350,122 @@ button {
   height: 20px;
   accent-color: var(--c2);
 }
+
+/* ---------- bonus goal ---------- */
+
+.goal.bonus {
+  margin: 0 0 12px;
+  background: #fff4c8;
+  border-color: #8a5a10;
+  box-shadow: 3px 3px 0 #f8c830;
+}
+.goal.bonus.done {
+  background: #f8d860;
+}
+.goal.bonus .check {
+  color: #c08a1c;
+}
+.kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #8a5a10;
+}
+
+/* ---------- calendar ---------- */
+
+.cal-head,
+.cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.cal-head span {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--c2);
+}
+.cal {
+  margin-top: 4px;
+}
+.day {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  border: 2px solid var(--c1);
+  background: #fff;
+  color: var(--c2);
+}
+.day.l1 {
+  background: #c8ecc8;
+  border-color: #7cc896;
+}
+.day.l2 {
+  background: #7cc896;
+  border-color: #4ea04a;
+  color: var(--c3);
+}
+.day.l3 {
+  background: #4ea04a;
+  border-color: #2f6e30;
+  color: #fff;
+}
+.day.today {
+  outline: 3px solid var(--c3);
+  outline-offset: -1px;
+}
+.day.future {
+  opacity: 0.35;
+}
+
+/* ---------- hats ---------- */
+
+.hats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hat-pick {
+  position: relative;
+  padding: 6px 10px;
+  border: 2px solid var(--c3);
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.6;
+}
+.hat-pick:has(input:checked) {
+  opacity: 1;
+  background: var(--c1);
+  box-shadow: 3px 3px 0 var(--c3);
+}
+.hat-pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.hat-pick.locked {
+  border-style: dashed;
+  opacity: 0.45;
+  font-weight: 400;
+}
+
+/* ---------- reminders ---------- */
+
+.sub-json {
+  width: 100%;
+  padding: 8px;
+  border: 2px solid var(--c3);
+  font: 12px/1.3 ui-monospace, Menlo, monospace;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

@@ -2,7 +2,7 @@
 // The real character designs can replace these sprites one by one; sizes are 16x16 unless noted.
 
 import { patch, shift, sprite, type Pal, type Sprite } from './gfx';
-import type { Category, Look } from './state';
+import type { Category, HatId, Look, Stage } from './state';
 
 // ---------------- Palettes (GBA-style: bright, soft, each object with its own small ramp) ----------------
 
@@ -31,6 +31,9 @@ const P: Record<string, Pal> = {
   drop: { '0': '#c8e8ff', '3': '#3060a0' },
   ink: { '3': INK },
   white: { '0': '#ffffff' },
+  cap: { '1': '#c03838', '2': '#e04848', '3': '#5a1c1c' },
+  flowerHat: { r: '#f05878', y: '#f8d860', g: '#4ea04a', w: '#ffffff' },
+  crown: { y: '#f8d048', o: '#c08a1c', r: '#e04860', '3': '#6a4a10' },
 };
 
 // ---------------- Tiles ----------------
@@ -250,7 +253,7 @@ const sign = sprite('sign', [
   '................',
 ], P.sign);
 
-const bowlEmpty = sprite('bowl', [
+const BOWL_ROWS = [
   '................',
   '................',
   '................',
@@ -267,9 +270,10 @@ const bowlEmpty = sprite('bowl', [
   '....33333333....',
   '................',
   '................',
-], P.bowl);
+];
+const bowlEmpty = sprite('bowl', BOWL_ROWS, P.bowl);
 
-const bowlFull = patch(bowlEmpty, [
+const BERRIES: [number, number, string[]] = [
   0,
   5,
   [
@@ -277,7 +281,9 @@ const bowlFull = patch(bowlEmpty, [
     '.....323323.3...',
     '....32233223323.',
   ],
-]);
+];
+const bowlFull = patch(bowlEmpty, BERRIES);
+const bowlGolden = patch(sprite('bowl-golden', BOWL_ROWS, { ...P.bowl, '2': '#f8c830', '3': '#8a5a10' }), BERRIES);
 
 /** Map legend char -> tile sprite drawn over grass. */
 export const TILE_ART: Record<string, Sprite> = {
@@ -295,7 +301,7 @@ export const TILE_ART: Record<string, Sprite> = {
   S: sign,
 };
 export const WATER_FRAMES = [water, shift(water, 2), shift(water, 4), shift(water, 2)];
-export const BOWL = { empty: bowlEmpty, full: bowlFull };
+export const BOWL = { empty: bowlEmpty, full: bowlFull, golden: bowlGolden };
 
 // ---------------- Player (the trainer) ----------------
 
@@ -441,6 +447,15 @@ const ADULT: Record<Category, Sprite> = {
   home: patch(child, [6, 0, ['gg.gg', '.g3g.', '..3..', '..3..']], [4, 12, ['33333333']]),
 };
 
+// Hats from streak rewards (10x5), drawn on the pet's head.
+export const HAT_ART: Record<HatId, Sprite> = {
+  cap: sprite('hat-cap', ['...3333...', '..322223..', '.32222223.', '.32222223.', '3111111113'], P.cap),
+  flowers: sprite('hat-flowers', ['..........', '.r...w...r', 'ryr.wyw.ry', 'gggggggggg', '.g.g.g.g.g'], P.flowerHat),
+  crown: sprite('hat-crown', ['y...yy...y', 'yy.yyyy.yy', 'yyyyyyyyyy', 'yyryyyyryy', 'oooooooooo'], P.crown),
+};
+/** Row of the top of the head per stage, so hats sit right. */
+export const HEAD_TOP: Record<Stage, number> = { egg: 2, baby: 5, child: 4, adult: 4 };
+
 export function petSprite(look: Look): Sprite {
   if (look.stage === 'egg') return egg;
   if (look.stage === 'baby') return baby;
@@ -508,5 +523,6 @@ export const ICON = {
   food: sprite('icon-food', ['...0...', '..0....', '.00.00.', '0000000', '0000000', '.00000.', '..000..'], P.white),
   joy: sprite('icon-joy', ['.00000.', '0.....0', '0.0.0.0', '0.....0', '00...00', '0.000.0', '.00000.'], P.white),
   berry: sprite('icon-berry', ['....00.', '...0...', '..0.0..', '.0...0.', '000.000', '000.000', '.0...0.'], P.white),
+  goldBerry: sprite('icon-gold-berry', ['....00.', '...0...', '..0.0..', '.0...0.', '000.000', '000.000', '.0...0.'], { '0': '#f8d048' }),
   more: sprite('icon-more', ['33333', '.333.', '..3..'], P.ink),
 };

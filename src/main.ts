@@ -1,5 +1,5 @@
 import './style.css';
-import { BOWL, EMOTE, ICON, TRAINER, WATER_FRAMES, petSprite, type EmoteName } from './art';
+import { BOWL, EMOTE, HAT_ART, HEAD_TOP, ICON, TRAINER, WATER_FRAMES, petSprite, type EmoteName } from './art';
 import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, toCanvas, wrap } from './gfx';
 import { Input } from './input';
 import { openGoals, openStatus, type MenuHost } from './menus';
@@ -19,7 +19,7 @@ import {
   lookName,
   mood,
   persist,
-  todaysDone,
+  regularDoneCount,
   WAKE_AT,
   type GameEvent,
   type Look,
@@ -245,9 +245,10 @@ function interactAt(x: number, y: number) {
   switch (tileAt(x, y)) {
     case 'B': {
       const r = fillBowl(save);
-      if (r === 'ok') {
+      if (r === 'ok' || r === 'golden') {
         sfx.blip();
-        say(`Du lade ett bär i skålen. ${save.pet.stage === 'egg' ? 'Ägget kan inte äta än...' : `${name()} kommer springande!`}`);
+        const what = r === 'golden' ? 'ett gyllene bär' : 'ett bär';
+        say(`Du lade ${what} i skålen. ${save.pet.stage === 'egg' ? 'Ägget kan inte äta än...' : `${name()} kommer springande!`}`);
       } else if (r === 'full') say('Skålen är redan full.');
       else say('Du har inga bär. Klara ett mål under MÅL så får du ett!');
       save_();
@@ -399,11 +400,12 @@ function updatePet(dt: number) {
       eatTimer += dt;
       if (eatTimer > 0.8) {
         eatTimer = 0;
-        eat(save);
+        const golden = eat(save);
         save_();
-        sfx.eat();
-        showEmote('heart');
-        say(`${name()} åt upp bäret. Mums!`);
+        if (golden) sfx.level();
+        else sfx.eat();
+        showEmote('heart', golden ? 3 : 1.6);
+        say(golden ? `${name()} åt det gyllene bäret och är proppmätt och jätteglad!` : `${name()} åt upp bäret. Mums!`);
       }
       return;
     }
@@ -510,7 +512,7 @@ function drawWorld(time: number) {
   for (let y = Math.max(0, Math.floor(cy / TILE)); y <= Math.floor((cy + VH) / TILE); y++)
     for (let x = Math.max(0, Math.floor(cx / TILE)); x <= Math.floor((cx + VW) / TILE); x++)
       if (tileAt(x, y) === 'w') draw(ctx, waterFrame, x * TILE - cx, y * TILE - cy);
-  draw(ctx, save.bowlFull ? BOWL.full : BOWL.empty, bowl.x * TILE - cx, bowl.y * TILE - cy);
+  draw(ctx, save.bowlFull ? (save.bowlGolden ? BOWL.golden : BOWL.full) : BOWL.empty, bowl.x * TILE - cx, bowl.y * TILE - cy);
 
   // Where the player is walking to.
   if (target?.kind === 'walk' && Math.floor(time / 250) % 2 === 0) {
@@ -541,6 +543,7 @@ function drawWorld(time: number) {
     const px = pet.x - cx + eggWobble;
     const py = pet.y - cy + petBob;
     draw(ctx, petSprite(look), px, py, pet.dir === 'left');
+    if (save.hat && look.stage !== 'egg') draw(ctx, HAT_ART[save.hat], px + 3, py + HEAD_TOP[look.stage] - 4, pet.dir === 'left');
     if (emote && time < emote.until) draw(ctx, EMOTE[emote.name], px + 4, py - 10);
     else if (asleep) draw(ctx, EMOTE.zz, px + 9, py - 8 - (Math.floor(time / 900) % 2), false, 0);
   };
@@ -589,10 +592,12 @@ function drawHud(time: number) {
   drawMeter((x += 9), top + 3, meterW, p.hunger, p.hunger < 25 && p.stage !== 'egg' && blink, '#f0a040');
   draw(ctx, ICON.joy, (x += meterW + 4), top + 2, false, 0);
   drawMeter((x += 9), top + 3, meterW, p.joy, p.joy < 25 && p.stage !== 'egg' && blink, '#f07890');
-  const treats = String(Math.min(999, p.treats));
+  // Golden berries count too; the icon turns gold while you have one.
+  const treats = String(Math.min(999, p.treats + p.golden));
   const right = VW - 2 - treats.length * CHAR_W;
   drawText(ctx, treats, right, top + 2, 0);
-  draw(ctx, ICON.berry, right - 9, top + 2, false, 0);
+  if (p.golden > 0) draw(ctx, ICON.goldBerry, right - 9, top + 2);
+  else draw(ctx, ICON.berry, right - 9, top + 2, false, 0);
   const lv = `LV${levelOf(p.xp)}`;
   drawText(ctx, lv, right - 13 - lv.length * CHAR_W, top + 2, 0);
 }
@@ -605,7 +610,7 @@ function drawButton(r: Hit, label: string) {
 }
 
 function drawButtons(time: number) {
-  const done = todaysDone(save).length;
+  const done = regularDoneCount(save);
   const total = save.goals.length;
   const goalsLabel = `MÅL ${done}/${total}`;
   const h = 15;

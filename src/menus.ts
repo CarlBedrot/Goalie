@@ -1,23 +1,31 @@
 // DOM menus that sit on top of the game: today's goals (START) and the pet status (SELECT).
 // Text input is much nicer in HTML than on the pixel screen, so these are regular elements.
 
-import { petSprite } from './art';
+import { HAT_ART, HEAD_TOP, petSprite } from './art';
 import { toCanvas } from './gfx';
+import { pushSupport, subscribe, testNotification } from './push';
 import {
   ADULT_LEVEL,
   CATEGORIES,
   CATEGORY_ORDER,
   CHILD_LEVEL,
+  HATS,
   addGoal,
+  bonusFor,
   completeGoal,
+  currentStreak,
+  dayKey,
+  history,
   levelOf,
   lookName,
+  regularDoneCount,
   removeGoal,
   todaysDone,
   uncompleteGoal,
   xpForLevel,
   type Category,
   type GameEvent,
+  type HatId,
   type Save,
 } from './state';
 
@@ -64,6 +72,32 @@ function close(h: MenuHost) {
   h.onClose();
 }
 
+const days = (n: number) => `${n} ${n === 1 ? 'dag' : 'dagar'}`;
+
+/** The last five weeks as a Monday-first grid; darker cells mean more goals that day. */
+function calendar(s: Save): string {
+  const done = history(s);
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7) - 28);
+  const cells: string[] = [];
+  for (let i = 0; i < 35; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const key = dayKey(d);
+    const n = done.get(key) ?? 0;
+    const future = d > today;
+    const level = n === 0 ? 0 : n === 1 ? 1 : n <= 3 ? 2 : 3;
+    const label = `${d.getDate()}/${d.getMonth() + 1}: ${n} mål`;
+    cells.push(
+      `<span class="day l${level}${key === dayKey(today) ? ' today' : ''}${future ? ' future' : ''}" title="${label}" aria-label="${label}">${d.getDate()}</span>`,
+    );
+  }
+  const total = [...done.values()].reduce((a, b) => a + b, 0);
+  return `
+    <div class="cal-head">${['Må', 'Ti', 'On', 'To', 'Fr', 'Lö', 'Sö'].map((d) => `<span>${d}</span>`).join('')}</div>
+    <div class="cal">${cells.join('')}</div>
+    <p class="meta">Svit ${days(currentStreak(s))} · bästa ${days(s.bestStreak)} · ${total} mål totalt</p>`;
+}
+
 function meter(value: number, max = 100) {
   const pct = Math.round((Math.max(0, Math.min(max, value)) / max) * 100);
   return `<span class="meter"><span style="width:${pct}%"></span></span>`;
@@ -82,7 +116,15 @@ export function openGoals(h: MenuHost): void {
           <h2>Dagens mål</h2>
           <button class="x" data-act="close" aria-label="Stäng">✕</button>
         </header>
-        <p class="meta">${done.size}/${s.goals.length} klara · svit ${s.streak.count} ${s.streak.count === 1 ? 'dag' : 'dagar'} · ${s.pet.treats} bär i fickan</p>
+        <p class="meta">${regularDoneCount(s)}/${s.goals.length} klara · svit ${days(currentStreak(s))} · ${s.pet.treats} bär${s.pet.golden ? ` + ${s.pet.golden} gyllene` : ''}</p>
+        ${(() => {
+          const b = bonusFor(s);
+          const isDone = done.has(b.id);
+          return `<div class="goal bonus${isDone ? ' done' : ''}">
+            <button class="check" data-act="toggle" data-id="${b.id}" aria-pressed="${isDone}" aria-label="${isDone ? 'Ångra' : 'Klar'}: ${esc(b.title)}">${isDone ? '✓' : '★'}</button>
+            <span class="goal-text"><span class="kicker">Dagens bonusmål · dubbel XP + gyllene bär</span><span class="title">${esc(b.title)}</span><span class="tag tag-${b.category}">${CATEGORIES[b.category].label}</span></span>
+          </div>`;
+        })()}
         ${s.goals.length === 0 ? '<p class="empty">Inga mål än. Lägg till ett litet mål nedan.</p>' : ''}
         <ul class="goals">
           ${s.goals
@@ -179,6 +221,22 @@ export function openGoals(h: MenuHost): void {
 export function openStatus(h: MenuHost): void {
   const s = h.save;
   const p = s.pet;
+  let pushNote = '';
+  let subscription = '';
+  const support = pushSupport();
+  const pushPanel = () =>
+    support === 'install-first'
+      ? '<p class="hint">Lägg först till Goalie på hemskärmen (Safari → Dela → Lägg till på hemskärmen) och öppna appen därifrån. På iPhone fungerar notiser bara då.</p>'
+      : support === 'unsupported'
+        ? '<p class="hint">Den här webbläsaren kan inte ta emot notiser.</p>'
+        : subscription
+          ? `<p class="hint">Klart på telefonen! Sista steget: kopiera koden nedan och spara den i GitHub som hemligheten <b>PUSH_SUBSCRIPTION</b> (repo → Settings → Secrets and variables → Actions).</p>
+             <textarea class="sub-json" readonly rows="4">${esc(subscription)}</textarea>
+             <div class="row"><button class="primary" data-act="push-copy">Kopiera koden</button><button class="chip" data-act="push-test">Testa en notis</button></div>
+             ${pushNote}`
+          : `<p class="hint">Få en påminnelse på morgonen (cirka 08) och kvällen (cirka 19).</p>
+             <button class="primary" data-act="push-on">Slå på påminnelser</button>${pushNote}`;
+  let pushHtml = pushPanel();
 
   const render = () => {
     const lvl = levelOf(p.xp);
@@ -193,7 +251,7 @@ export function openStatus(h: MenuHost): void {
           : p.stage === 'child'
             ? `Utvecklas på nivå ${ADULT_LEVEL}. Formen beror på vilka mål du klarar mest.`
             : `Fullvuxen ${lookName(p)}.`;
-    const days = p.bornAt ? Math.floor((Date.now() - p.bornAt) / 86_400_000) : 0;
+    const age = p.bornAt ? Math.floor((Date.now() - p.bornAt) / 86_400_000) : 0;
     show(`
       <section class="panel" role="dialog" aria-label="Status">
         <header class="panel-head">
@@ -204,15 +262,14 @@ export function openStatus(h: MenuHost): void {
           <canvas class="portrait" width="16" height="16" aria-hidden="true"></canvas>
           <div>
             <label class="name">Namn <input name="petname" maxlength="10" value="${esc(p.name)}" /></label>
-            <p class="meta">${lookName(p)} · nivå ${lvl}${p.bornAt ? ` · ${days} ${days === 1 ? 'dag' : 'dagar'} gammal` : ''}</p>
+            <p class="meta">${lookName(p)} · nivå ${lvl}${p.bornAt ? ` · ${days(age)} gammal` : ''}</p>
           </div>
         </div>
         <dl class="stats">
           <dt>Mätt</dt><dd>${meter(p.hunger)}</dd>
           <dt>Glad</dt><dd>${meter(p.joy)}</dd>
           <dt>XP</dt><dd>${meter(p.xp - lo, hi - lo)} <small>${p.xp - lo}/${hi - lo}</small></dd>
-          <dt>Bär</dt><dd>${p.treats}</dd>
-          <dt>Svit</dt><dd>${s.streak.count} ${s.streak.count === 1 ? 'dag' : 'dagar'}</dd>
+          <dt>Bär</dt><dd>${p.treats}${p.golden ? ` + ${p.golden} gyllene` : ''}</dd>
         </dl>
         <p class="hint">${next}</p>
         <h3>Klarade mål per kategori</h3>
@@ -221,6 +278,19 @@ export function openStatus(h: MenuHost): void {
             (c) => `<dt>${CATEGORIES[c].label}</dt><dd>${meter(p.points[c], Math.max(1, totalPoints))} <small>${p.points[c]}</small></dd>`,
           ).join('')}
         </dl>
+        <h3>Dagbok</h3>
+        ${calendar(s)}
+        <h3>Hattar</h3>
+        <div class="hats" role="radiogroup" aria-label="Hatt">
+          <label class="hat-pick"><input type="radio" name="hat" value="" ${s.hat ? '' : 'checked'} /><span>Ingen</span></label>
+          ${HATS.map((hat) =>
+            s.hats.includes(hat.id)
+              ? `<label class="hat-pick"><input type="radio" name="hat" value="${hat.id}" ${s.hat === hat.id ? 'checked' : ''} /><span>${hat.name}</span></label>`
+              : `<span class="hat-pick locked">${hat.name} · ${days(hat.days)} i rad</span>`,
+          ).join('')}
+        </div>
+        <h3>Påminnelser</h3>
+        ${pushHtml}
         <label class="toggle"><input type="checkbox" name="music" ${s.music ? 'checked' : ''} /> Musik</label>
         <label class="toggle"><input type="checkbox" name="sound" ${s.sound ? 'checked' : ''} /> Ljudeffekter</label>
         <button class="danger${armed === 'reset' ? ' armed' : ''}" data-act="reset">${
@@ -229,7 +299,10 @@ export function openStatus(h: MenuHost): void {
       </section>`);
     const portrait = root.querySelector<HTMLCanvasElement>('.portrait');
     const g = portrait?.getContext('2d');
-    if (g) g.drawImage(toCanvas(petSprite(p)), 0, 0);
+    if (g) {
+      g.drawImage(toCanvas(petSprite(p)), 0, 0);
+      if (s.hat && p.stage !== 'egg') g.drawImage(toCanvas(HAT_ART[s.hat]), 3, HEAD_TOP[p.stage] - 4);
+    }
   };
 
   root.onclick = (e) => {
@@ -239,6 +312,26 @@ export function openStatus(h: MenuHost): void {
       return;
     }
     if (el.dataset.act === 'close') close(h);
+    const act = el.dataset.act;
+    if (act === 'push-on' || act === 'push-copy' || act === 'push-test') {
+      const done = (note: string) => {
+        pushNote = note ? `<p class="hint">${esc(note)}</p>` : '';
+        pushHtml = pushPanel();
+        render();
+      };
+      if (act === 'push-on')
+        subscribe().then(
+          (json) => ((subscription = json), done('')),
+          (err: Error) => done(err.message),
+        );
+      if (act === 'push-copy')
+        navigator.clipboard.writeText(subscription).then(
+          () => done('Kopierat!'),
+          () => done('Kunde inte kopiera. Markera texten och kopiera den för hand.'),
+        );
+      if (act === 'push-test') testNotification().then(() => done('Testnotis skickad.'), (err: Error) => done(err.message));
+      return;
+    }
     if (el.dataset.act === 'reset') {
       if (armed === 'reset') {
         armed = null;
@@ -254,6 +347,11 @@ export function openStatus(h: MenuHost): void {
     const t = e.target as HTMLInputElement;
     if (t.name === 'petname') {
       p.name = t.value.trim().slice(0, 10) || 'Goalie';
+      h.persist();
+      render();
+    }
+    if (t.name === 'hat') {
+      s.hat = (t.value || null) as HatId | null;
       h.persist();
       render();
     }

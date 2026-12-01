@@ -14,6 +14,9 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
   Den vuxna formen beror på vilken kategori du klarat flest mål i:
   Kropp → Starkis, Sinne → Klokis, Hjärta → Gosis, Hem → Pysslis.
 
+- **Dagens bonusmål:** ett nytt varje dag. Ger ett gyllene bär (gör husdjuret proppmätt) och dubbel XP.
+- **Svit:** klarar du minst ett mål om dagen växer sviten. 3 dagar låser upp en keps, 7 en blomkrans, 30 en krona.
+- **Dagbok:** under STATUS ser du de senaste fem veckorna, din svit och ditt rekord.
 - **Dag och natt:** husdjuret sover mellan 21 och 7 (det vaknar bara om det finns mat i skålen). På vintern snöar det.
 - **Musik:** lugn bakgrundsmusik, går att stänga av under STATUS. På iPhone hörs den inte när telefonen står på ljudlöst.
 
@@ -32,3 +35,17 @@ node scripts/make-icons.mjs   # generera om app-ikonerna
 ```
 
 Lägg till `?debug` i adressen för att nå spelets tillstånd via `window.goalie` i konsolen.
+
+## Påminnelser (push-notiser)
+
+Skickas av `.github/workflows/reminders.yml` kl. 07:00 och 18:00 UTC (08 och 19 svensk vintertid, en timme senare på sommaren).
+Engångsinställning:
+
+1. Lägg till två hemligheter i repot under Settings → Secrets and variables → Actions:
+   - `VAPID_PRIVATE_KEY`: den privata nyckeln som hör ihop med `VAPID_PUBLIC_KEY` i `src/push.ts`.
+   - `PUSH_SUBSCRIPTION`: koden du får i appen under STATUS → Påminnelser → Slå på påminnelser.
+     Flera enheter: lägg prenumerationerna i en JSON-lista.
+2. Testa: Actions → Reminders → Run workflow.
+
+På iPhone fungerar det bara när appen är tillagd på hemskärmen (iOS 16.4 eller senare).
+GitHub stänger av schemalagda körningar i repon som inte har haft aktivitet på 60 dagar.
