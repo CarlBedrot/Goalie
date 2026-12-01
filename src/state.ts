@@ -64,6 +64,7 @@ export type Save = {
   bowlFull: boolean;
   seenIntro: boolean;
   sound: boolean;
+  music: boolean;
 };
 
 export type Look = { stage: Stage; form: Category | null };
@@ -123,6 +124,7 @@ export function freshSave(now = Date.now()): Save {
     bowlFull: false,
     seenIntro: false,
     sound: true,
+    music: true,
   };
 }
 
@@ -161,6 +163,19 @@ export function decay(s: Save, now = Date.now()): void {
   p.hunger = clamp(p.hunger - (hours * 100) / HUNGER_HOURS);
   // Joy drains twice as fast while starving.
   p.joy = clamp(p.joy - ((hours * 100) / JOY_HOURS) * (starvingBefore ? 2 : 1));
+}
+
+/** The pet sleeps from 21:00 to 07:00 local time. */
+export const SLEEP_FROM = 21;
+export const WAKE_AT = 7;
+export function isNight(d = new Date()): boolean {
+  const h = d.getHours();
+  return h >= SLEEP_FROM || h < WAKE_AT;
+}
+
+/** Snow falls in the garden in December, January and February. */
+export function isWinter(d = new Date()): boolean {
+  return [11, 0, 1].includes(d.getMonth());
 }
 
 export type Mood = 'egg' | 'starving' | 'hungry' | 'sad' | 'happy' | 'ok';

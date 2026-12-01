@@ -28,6 +28,7 @@ export type MenuHost = {
   queue(events: GameEvent[]): void;
   play(name: 'goal' | 'blip' | 'close'): void;
   setSound(on: boolean): void;
+  setMusic(on: boolean): void;
   reset(): void;
   onClose(): void;
 };
@@ -220,7 +221,8 @@ export function openStatus(h: MenuHost): void {
             (c) => `<dt>${CATEGORIES[c].label}</dt><dd>${meter(p.points[c], Math.max(1, totalPoints))} <small>${p.points[c]}</small></dd>`,
           ).join('')}
         </dl>
-        <label class="toggle"><input type="checkbox" name="sound" ${s.sound ? 'checked' : ''} /> Ljud</label>
+        <label class="toggle"><input type="checkbox" name="music" ${s.music ? 'checked' : ''} /> Musik</label>
+        <label class="toggle"><input type="checkbox" name="sound" ${s.sound ? 'checked' : ''} /> Ljudeffekter</label>
         <button class="danger${armed === 'reset' ? ' armed' : ''}" data-act="reset">${
           armed === 'reset' ? 'Säker? Husdjuret försvinner, målen sparas. Tryck igen.' : 'Börja om med ett nytt ägg'
         }</button>
@@ -254,6 +256,11 @@ export function openStatus(h: MenuHost): void {
       p.name = t.value.trim().slice(0, 10) || 'Goalie';
       h.persist();
       render();
+    }
+    if (t.name === 'music') {
+      s.music = t.checked;
+      h.setMusic(s.music);
+      h.persist();
     }
     if (t.name === 'sound') {
       s.sound = t.checked;

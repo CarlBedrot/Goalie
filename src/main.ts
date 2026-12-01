@@ -3,7 +3,8 @@ import { BOWL, EMOTE, ICON, TRAINER, WATER_FRAMES, petSprite, type EmoteName } f
 import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, toCanvas, wrap } from './gfx';
 import { Input } from './input';
 import { openGoals, openStatus, type MenuHost } from './menus';
-import { setSound, sfx, unlockAudio } from './sfx';
+import { playMusic, stopMusic } from './music';
+import { resumeAudio, setSound, sfx, suspendAudio, unlockAudio } from './sfx';
 import {
   CATEGORIES,
   dayKey,
@@ -11,12 +12,15 @@ import {
   eat,
   fillBowl,
   freshSave,
+  isNight,
+  isWinter,
   levelOf,
   load,
   lookName,
   mood,
   persist,
   todaysDone,
+  WAKE_AT,
   type GameEvent,
   type Look,
 } from './state';
@@ -32,7 +36,12 @@ decay(save);
 setSound(save.sound);
 
 const input = new Input();
-input.onGesture = unlockAudio;
+/** Audio may only start from a user gesture; every tap or key press goes through here. */
+function onGesture() {
+  unlockAudio();
+  if (save.music) playMusic();
+}
+input.onGesture = onGesture;
 
 const background = buildBackground();
 const bowl = find('B');
@@ -123,7 +132,9 @@ function greet() {
     say('Tryck på marken för att gå, och på saker för att undersöka dem. Dina mål hittar du under MÅL.');
     save.seenIntro = true;
   } else if (save.lastOpenDay !== today) {
-    say(`God morgon! Ny dag, nya mål. ${name()} väntar på dig.`);
+    const h = new Date().getHours();
+    const hello = h < 10 ? 'God morgon' : h < 17 ? 'Hej igen' : 'God kväll';
+    say(`${hello}! Ny dag, nya mål. ${name()} väntar på dig.`);
   }
   const m = mood(save.pet);
   if (m === 'starving') say(`${name()} är jättehungrig! Klara ett mål och lägg bäret i skålen.`);
@@ -197,10 +208,11 @@ const host: MenuHost = {
   queue: enqueue,
   play: (n) => sfx[n](),
   setSound,
+  setMusic: (on) => (on ? playMusic() : stopMusic()),
   reset: () => {
-    const goals = save.goals;
+    const { goals, sound, music } = save;
     save = freshSave();
-    save.goals = goals;
+    Object.assign(save, { goals, sound, music });
     save.seenIntro = true;
     save.lastOpenDay = dayKey();
     pet.tx = 5;
@@ -260,6 +272,10 @@ function interactAt(x: number, y: number) {
 function patPet() {
   const p = save.pet;
   if (p.stage === 'egg') return say('Ägget är varmt. Något rör sig därinne...');
+  if (isNight() && !save.bowlFull) {
+    showEmote('zz');
+    return say(`Zzz... ${name()} sover. Den vaknar klockan ${WAKE_AT}. Sov gott du också!`);
+  }
   pet.dir = dirTo(player.tx - pet.tx, player.ty - pet.ty);
   const now = performance.now();
   if (now - lastPetPat > 20_000) {
@@ -313,7 +329,7 @@ function hitsPet(wx: number, wy: number) {
 
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  unlockAudio();
+  onGesture();
   if (menuOpen || anim) return;
   if (box || queue.length) return input.press('a');
   const { x, y } = toGame(e);
@@ -394,8 +410,8 @@ function updatePet(dt: number) {
     return;
   }
 
-  // Hold still while the player is coming over to pat it.
-  if (target?.kind === 'pet') return;
+  // Asleep at night (it still wakes up for food), and holds still while the player comes over to pat it.
+  if (isNight() || target?.kind === 'pet') return;
   petWait -= dt;
   if (petWait > 0) return;
   const lazy = m === 'starving' || m === 'sad' ? 2 : 1;
@@ -410,6 +426,7 @@ function updateMoodEmotes(dt: number) {
   moodTimer -= dt;
   if (moodTimer > 0) return;
   moodTimer = 7 + Math.random() * 6;
+  if (isNight()) return;
   const m = mood(save.pet);
   if (m === 'starving' || m === 'hungry') showEmote('bang');
   else if (m === 'sad') showEmote('drop');
@@ -503,7 +520,16 @@ function drawWorld(time: number) {
     }
   }
 
+  // Night: dim the world; the characters stay lit so they're easy to see.
+  const night = isNight();
+  if (night) {
+    ctx.globalAlpha = 0.45;
+    rect(ctx, 0, 0, VW, VH, 3);
+    ctx.globalAlpha = 1;
+  }
+
   const look = shownLook ?? save.pet;
+  const asleep = night && look.stage !== 'egg' && !pet.moving;
   const m = mood(save.pet);
   const petBob = look.stage === 'egg' ? 0 : pet.moving ? Math.floor(time / 120) % 2 : Math.floor(time / (m === 'starving' ? 900 : 500)) % 2;
   const eggWobble = look.stage === 'egg' && Math.floor(time / 1800) % 3 === 0 ? (Math.floor(time / 150) % 2 ? 1 : -1) : 0;
@@ -514,6 +540,7 @@ function drawWorld(time: number) {
     const py = pet.y - cy + petBob;
     draw(ctx, petSprite(look), px, py, pet.dir === 'left');
     if (emote && time < emote.until) draw(ctx, EMOTE[emote.name], px + 4, py - 10);
+    else if (asleep) draw(ctx, EMOTE.zz, px + 9, py - 8 - (Math.floor(time / 900) % 2), false, 0);
   };
   const drawPlayer = () => {
     const frames = player.dir === 'up' ? TRAINER.up : player.dir === 'down' ? TRAINER.down : TRAINER.side;
@@ -522,6 +549,31 @@ function drawWorld(time: number) {
   // Whoever is lower on screen is drawn last, so they appear in front.
   if (pet.y > player.y) drawPlayer(), drawPet();
   else drawPet(), drawPlayer();
+
+  if (isWinter()) drawSnow(time, night);
+}
+
+/** Falling snow in screen space: each flake has a fixed lane, speed and sway derived from its index. */
+function drawSnow(time: number, night: boolean) {
+  const t = time / 1000;
+  const count = Math.round((VW * VH) / 450);
+  for (let i = 0; i < count; i++) {
+    const r1 = ((i * 7919) % 1000) / 1000;
+    const r2 = ((i * 104729) % 1000) / 1000;
+    const speed = 6 + r2 * 10;
+    const x = (((r1 * VW + Math.sin(t * 0.8 + i) * 4 + t * 3) % VW) + VW) % VW;
+    const y = (r2 * VH + t * speed) % VH;
+    const fx = Math.round(x);
+    const fy = Math.round(y);
+    if (night) {
+      rect(ctx, fx, fy, r1 > 0.7 ? 2 : 1, r1 > 0.7 ? 2 : 1, 0);
+    } else if (r1 > 0.5) {
+      // By day the ground is as light as snow, so big flakes get a mid-tone cross around a light centre.
+      rect(ctx, fx - 1, fy, 3, 1, 1);
+      rect(ctx, fx, fy - 1, 1, 3, 1);
+      rect(ctx, fx, fy, 1, 1, 0);
+    } else rect(ctx, fx, fy, 1, 1, 1);
+  }
 }
 
 function drawMeter(x: number, y: number, w: number, value: number, blink: boolean) {
@@ -627,8 +679,11 @@ function frame(now: number) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) save_();
-  else {
+  if (document.hidden) {
+    save_();
+    suspendAudio();
+  } else {
+    resumeAudio();
     decay(save);
     if (save.lastOpenDay !== dayKey()) greet();
   }

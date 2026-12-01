@@ -20,7 +20,8 @@ Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `p
 - `src/art.ts` – all pixel art as strings ('0'-'3' palette index, '.' transparent). Placeholder art, meant to be replaced.
 - `src/gfx.ts` – sprite parsing/patching/caching and the 5x7 bitmap font.
 - `src/menus.ts` – goals (START) and status (SELECT) overlays.
-- `src/input.ts` – keyboard controls (touch lives in main.ts). `src/sfx.ts` – Web Audio beeps.
+- `src/input.ts` – keyboard controls (touch lives in main.ts). `src/sfx.ts` – Web Audio beeps and the shared AudioContext.
+- `src/music.ts` – procedural background loop (look-ahead scheduler). Audio can only start from a user gesture (`onGesture` in main.ts).
 - `scripts/make-icons.mjs` – writes PWA icons (dependency-free PNG encoder).
 
 ## Rules of the game (keep in sync with README)
@@ -28,6 +29,8 @@ Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `p
 - Goal done → +1 berry, +10 XP (+5 if starving), +joy, +1 point in its category. Goals repeat daily; completions are stored per local date.
 - Level = floor(sqrt(xp/10)) + 1. Egg hatches on first goal, child at level 4, adult at level 8 with form = most-points category.
 - Hunger empties in 36 h, joy in 72 h (twice as fast while starving). Eggs don't decay.
+- Night is 21:00–07:00 local time (`isNight`): world dims, pet sleeps unless the bowl is full. Snow Dec–Feb (`isWinter`).
+- Testing time-dependent behaviour: Playwright `context.clock.install({ time })`.
 
 ## Conventions
 

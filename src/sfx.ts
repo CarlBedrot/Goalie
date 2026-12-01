@@ -22,6 +22,19 @@ export function unlockAudio(): void {
   if (ac.state === 'suspended') void ac.resume();
 }
 
+/** The shared audio context, once a user gesture has created it. */
+export function audioContext(): AudioContext | null {
+  return ac;
+}
+
+/** Pause all audio while the app is hidden (saves battery), resume when it's back. */
+export function suspendAudio(): void {
+  if (ac && ac.state === 'running') void ac.suspend();
+}
+export function resumeAudio(): void {
+  if (ac && ac.state === 'suspended') void ac.resume();
+}
+
 function tone(freq: number, at: number, dur: number, type: OscillatorType = 'square', vol = 0.035): void {
   if (!ac || !enabled) return;
   const t = ac.currentTime + at;
