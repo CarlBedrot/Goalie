@@ -5,24 +5,24 @@ import { draw } from './gfx';
 
 export const TILE = 16;
 
-// Legend: . grass  , flowers  # tree  = path  w water  R roof  W wall  N window  D door  S sign  B food bowl
+// Legend: . grass  ; light grass  * bush  , flowers  # tree  = path  w water  R roof  W wall  N window  D door  S sign  B food bowl
 export const MAP = [
   '####################',
-  '#,.....RRRR.....,..#',
-  '#......RRRR........#',
-  '#......NDWN....S...#',
-  '#.......=..........#',
-  '#..B....=.....,....#',
-  '#.......=..........#',
+  '#,.##..RRRR..##.,..#',
+  '#..#...RRRR...#....#',
+  '#......NDWN;;;;S...#',
+  '#..;;;;;=;;;;;;;...#',
+  '#..B;;;;=;;;;;;.,..#',
+  '#...;;;;=;;;;;;**..#',
   '#================..#',
-  '#..,....=...wwww...#',
+  '#..,**..=...wwww...#',
   '#.......=...wwww.,.#',
-  '#.......=...wwww...#',
+  '#.*.....=...wwww*..#',
   '#.,.....=..........#',
-  '#.......=......#...#',
+  '#..##...=......#*..#',
   '#..#....=..,.......#',
-  '#.......=..........#',
-  '#,......=.....,....#',
+  '#.......=...**.....#',
+  '#,.**...=.....,....#',
   '#.................,#',
   '####################',
 ];
@@ -37,7 +37,7 @@ export function tileAt(x: number, y: number): string {
 }
 
 export function walkable(x: number, y: number): boolean {
-  return '.,='.includes(tileAt(x, y));
+  return '.,;='.includes(tileAt(x, y));
 }
 
 export function find(ch: string): { x: number; y: number } {

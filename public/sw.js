@@ -1,6 +1,6 @@
 // Offline support. Pages: network first, fall back to the cached copy.
 // Built assets have content hashes in their names, so cache-first is safe for them.
-const CACHE = 'goalie-v2';
+const CACHE = 'goalie-v3';
 const SHELL = ['./', './manifest.webmanifest', './icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

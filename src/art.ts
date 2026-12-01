@@ -1,12 +1,41 @@
 // Placeholder pixel art. 0 = lightest, 3 = darkest, '.' = transparent.
 // The real character designs can replace these sprites one by one; sizes are 16x16 unless noted.
 
-import { patch, shift, sprite, type Sprite } from './gfx';
+import { patch, shift, sprite, type Pal, type Sprite } from './gfx';
 import type { Category, Look } from './state';
+
+// ---------------- Palettes (GBA-style: bright, soft, each object with its own small ramp) ----------------
+
+const INK = '#283040';
+const GRASS = '#8cd4a0';
+const GRASS_DARK = '#5fb07c';
+const WALL: Pal = { '1': '#f4ead8', '2': '#d0bc9c', '3': '#5a4636' };
+const P: Record<string, Pal> = {
+  grass: { '0': GRASS, '1': GRASS_DARK, '2': '#b2eac2' },
+  meadow: { '0': '#a9e4b6', '1': '#7cc896', '2': '#cdf5d8' },
+  flowers: { '0': GRASS, '1': '#f8d860', '3': '#e8607e' },
+  tree: { '0': GRASS, '1': '#62b84c', '2': '#33844a', '3': '#1e4a32', b: '#8a5a3a' },
+  path: { '1': '#ecd6a6', '2': '#c9a472' },
+  water: { '1': '#a8dcf8', '2': '#4a92e2' },
+  roof: { '2': '#e86848', '3': '#a83828' },
+  wall: WALL,
+  window: { ...WALL, '0': '#a8d8f8' },
+  door: { ...WALL, '2': '#5a88d0', '3': '#2e4a78', '0': '#f8e070', w: '#d0bc9c' },
+  sign: { '1': '#e4b474', '2': '#a87848', '3': '#5a3a28' },
+  bowl: { '0': '#fff4e0', '1': '#f08858', '2': '#d83050', '3': '#5a3030' },
+  trainer: { '0': '#f8d0a8', '1': '#3c7ad8', '2': '#e04848', '3': INK, p: '#3a4250' },
+  egg: { '0': '#fbf3e4', '1': '#8cc4ec', '3': '#5a6878' },
+  pet: { '0': '#ffe7a3', '1': '#f7a49a', '2': '#ec8c3c', '3': '#4e3424', r: '#e04860', g: '#58b048' },
+  heart: { '2': '#f05878', '3': INK },
+  mark: { '0': '#ffffff', '3': INK },
+  drop: { '0': '#c8e8ff', '3': '#3060a0' },
+  ink: { '3': INK },
+  white: { '0': '#ffffff' },
+};
 
 // ---------------- Tiles ----------------
 
-const grass = sprite('grass', [
+const GRASS_ROWS = [
   '0000000000000000',
   '0000000000000000',
   '0010000000000000',
@@ -23,7 +52,11 @@ const grass = sprite('grass', [
   '0000000001000000',
   '0000000010100000',
   '0000000000000000',
-]);
+];
+// Light speckles give the lawn some texture.
+const speckles: [number, number, string[]][] = [[6, 1, ['2']], [12, 7, ['2']], [3, 8, ['2']], [9, 11, ['2']], [14, 14, ['2']], [1, 14, ['2']]];
+const grass = patch(sprite('grass', GRASS_ROWS, P.grass), ...speckles);
+const meadow = patch(sprite('meadow', GRASS_ROWS, P.meadow), ...speckles);
 
 const flowers = sprite('flowers', [
   '0000000000000000',
@@ -42,7 +75,7 @@ const flowers = sprite('flowers', [
   '0000010000000000',
   '0000000000000000',
   '0000000000000000',
-]);
+], P.flowers);
 
 const tree = sprite('tree', [
   '0000033333300000',
@@ -61,7 +94,27 @@ const tree = sprite('tree', [
   '0000003223000000',
   '0000033223300000',
   '0000000000000000',
-]);
+], P.tree);
+const treeWithTrunk = patch(tree, [6, 12, ['3bb3', '3bb3']], [5, 14, ['.3bb3.']]);
+
+const bush = sprite('bush', [
+  '................',
+  '................',
+  '................',
+  '.....333333.....',
+  '...3311111133...',
+  '..311211112113..',
+  '..311111111113..',
+  '.31121111211113.',
+  '.31111111111213.',
+  '.31211112111113.',
+  '.31111111111113.',
+  '..312111121113..',
+  '..331111111133..',
+  '...3322222233...',
+  '.....333333.....',
+  '................',
+], P.tree);
 
 const path = sprite('path', [
   '1111111111111111',
@@ -80,7 +133,7 @@ const path = sprite('path', [
   '1111111111111111',
   '1111211111111211',
   '1111111111111111',
-]);
+], P.path);
 
 const water = sprite('water', [
   '2222222222222222',
@@ -99,7 +152,7 @@ const water = sprite('water', [
   '1221222222221222',
   '2222222222222222',
   '2222222222222222',
-]);
+], P.water);
 
 const roof = sprite('roof', [
   '3333333333333333',
@@ -118,7 +171,7 @@ const roof = sprite('roof', [
   '2222222222222222',
   '2223222322232222',
   '3333333333333333',
-]);
+], P.roof);
 
 const wall = sprite('wall', [
   '1111111111111111',
@@ -137,7 +190,7 @@ const wall = sprite('wall', [
   '1111111111111111',
   '2222222222222222',
   '3333333333333333',
-]);
+], P.wall);
 
 const windowTile = sprite('window', [
   '1111111111111111',
@@ -156,7 +209,7 @@ const windowTile = sprite('window', [
   '1111111111111111',
   '2222222222222222',
   '3333333333333333',
-]);
+], P.window);
 
 const door = sprite('door', [
   '1111111111111111',
@@ -175,7 +228,8 @@ const door = sprite('door', [
   '1132222222222311',
   '2232222222222322',
   '3333333333333333',
-]);
+], P.door);
+const doorTile = patch(door, ...[2, 5, 8, 11, 14].flatMap((y) => [[0, y, ['ww']], [14, y, ['ww']]] as [number, number, string[]][]));
 
 const sign = sprite('sign', [
   '................',
@@ -194,7 +248,7 @@ const sign = sprite('sign', [
   '.......23.......',
   '......3333......',
   '................',
-]);
+], P.sign);
 
 const bowlEmpty = sprite('bowl', [
   '................',
@@ -213,7 +267,7 @@ const bowlEmpty = sprite('bowl', [
   '....33333333....',
   '................',
   '................',
-]);
+], P.bowl);
 
 const bowlFull = patch(bowlEmpty, [
   0,
@@ -228,14 +282,16 @@ const bowlFull = patch(bowlEmpty, [
 /** Map legend char -> tile sprite drawn over grass. */
 export const TILE_ART: Record<string, Sprite> = {
   '.': grass,
+  ';': meadow,
+  '*': bush,
   ',': flowers,
-  '#': tree,
+  '#': treeWithTrunk,
   '=': path,
   w: water,
   R: roof,
   W: wall,
   N: windowTile,
-  D: door,
+  D: doorTile,
   S: sign,
 };
 export const WATER_FRAMES = [water, shift(water, 2), shift(water, 4), shift(water, 2)];
@@ -243,8 +299,8 @@ export const BOWL = { empty: bowlEmpty, full: bowlFull };
 
 // ---------------- Player (the trainer) ----------------
 
-const legsA = ['.....32..23.....', '.....33..33.....'];
-const legsB = ['....32....23....', '....33....33....'];
+const legsA = ['.....3p..p3.....', '.....33..33.....'];
+const legsB = ['....3p....p3....', '....33....33....'];
 
 const trainerDown = sprite('trainer-down', [
   '................',
@@ -262,7 +318,7 @@ const trainerDown = sprite('trainer-down', [
   '...3011111103...',
   '....31111113....',
   ...legsA,
-]);
+], P.trainer);
 
 const trainerUp = sprite('trainer-up', [
   '................',
@@ -280,7 +336,7 @@ const trainerUp = sprite('trainer-up', [
   '...3011111103...',
   '....31111113....',
   ...legsA,
-]);
+], P.trainer);
 
 const trainerSide = sprite('trainer-side', [
   '................',
@@ -298,7 +354,7 @@ const trainerSide = sprite('trainer-side', [
   '.....310113.....',
   '.....311113.....',
   ...legsA,
-]);
+], P.trainer);
 
 const walk = (s: Sprite) => patch(s, [0, 14, legsB]);
 export const TRAINER = {
@@ -326,7 +382,7 @@ const egg = sprite('egg', [
   '....31000013....',
   '.....311113.....',
   '......3333......',
-]);
+], P.egg);
 
 const baby = sprite('baby', [
   '................',
@@ -345,7 +401,7 @@ const baby = sprite('baby', [
   '...3000000003...',
   '....33000033....',
   '......3333......',
-]);
+], P.pet);
 
 const child = sprite('child', [
   '................',
@@ -364,7 +420,7 @@ const child = sprite('child', [
   '..300111111003..',
   '...3000000003...',
   '..3333....3333..',
-]);
+], P.pet);
 
 // Adult forms: the child plus features from the kind of goals the player did most.
 const ADULT: Record<Category, Sprite> = {
@@ -380,9 +436,9 @@ const ADULT: Record<Category, Sprite> = {
   // Sinne: an antenna with a bright tip.
   mind: patch(child, [7, 0, ['323']], [8, 1, ['3', '3', '3']]),
   // Hjärta: heart on the belly and a bow.
-  heart: patch(child, [6, 11, ['2.2', '222', '.2.']], [10, 1, ['3.3', '323', '3.3']]),
+  heart: patch(child, [6, 11, ['r.r', 'rrr', '.r.']], [10, 1, ['3.3', '3r3', '3.3']]),
   // Hem: a sprout on the head and an apron.
-  home: patch(child, [6, 0, ['22.22', '.232.', '..3..', '..3..']], [4, 12, ['33333333']]),
+  home: patch(child, [6, 0, ['gg.gg', '.g3g.', '..3..', '..3..']], [4, 12, ['33333333']]),
 };
 
 export function petSprite(look: Look): Sprite {
@@ -404,7 +460,7 @@ export const EMOTE = {
     '..323...',
     '...3....',
     '........',
-  ]),
+  ], P.heart),
   bang: sprite('emote-bang', [
     '..3333..',
     '..3003..',
@@ -414,7 +470,7 @@ export const EMOTE = {
     '........',
     '..3333..',
     '..3333..',
-  ]),
+  ], P.mark),
   note: sprite('emote-note', [
     '....33..',
     '....3.3.',
@@ -424,7 +480,7 @@ export const EMOTE = {
     '.3003...',
     '.3003...',
     '..33....',
-  ]),
+  ], P.mark),
   zz: sprite('emote-zz', [
     '3333....',
     '..3.....',
@@ -434,7 +490,7 @@ export const EMOTE = {
     '......3.',
     '.....333',
     '........',
-  ]),
+  ], P.ink),
   drop: sprite('emote-drop', [
     '...3....',
     '..303...',
@@ -444,13 +500,13 @@ export const EMOTE = {
     '..333...',
     '........',
     '........',
-  ]),
+  ], P.drop),
 };
 export type EmoteName = keyof typeof EMOTE;
 
 export const ICON = {
-  food: sprite('icon-food', ['...0...', '..0....', '.00.00.', '0000000', '0000000', '.00000.', '..000..']),
-  joy: sprite('icon-joy', ['.00000.', '0.....0', '0.0.0.0', '0.....0', '00...00', '0.000.0', '.00000.']),
-  berry: sprite('icon-berry', ['....00.', '...0...', '..0.0..', '.0...0.', '000.000', '000.000', '.0...0.']),
-  more: sprite('icon-more', ['33333', '.333.', '..3..']),
+  food: sprite('icon-food', ['...0...', '..0....', '.00.00.', '0000000', '0000000', '.00000.', '..000..'], P.white),
+  joy: sprite('icon-joy', ['.00000.', '0.....0', '0.0.0.0', '0.....0', '00...00', '0.000.0', '.00000.'], P.white),
+  berry: sprite('icon-berry', ['....00.', '...0...', '..0.0..', '.0...0.', '000.000', '000.000', '.0...0.'], P.white),
+  more: sprite('icon-more', ['33333', '.333.', '..3..'], P.ink),
 };

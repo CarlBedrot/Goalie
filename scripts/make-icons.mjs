@@ -3,7 +3,9 @@
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
-const PALETTE = [[0xe0, 0xf8, 0xd0], [0x88, 0xc0, 0x70], [0x34, 0x68, 0x56], [0x08, 0x18, 0x20]];
+// Pet colours from src/art.ts (P.pet) and the grass as background.
+const PALETTE = [[0xff, 0xe7, 0xa3], [0xf7, 0xa4, 0x9a], [0xec, 0x8c, 0x3c], [0x4e, 0x34, 0x24]];
+const BG = [0x8c, 0xd4, 0xa0];
 // Keep in sync with `baby` in src/art.ts.
 const BABY = [
   '......3333......',
@@ -63,7 +65,7 @@ function icon(size, coverage) {
     const sx = Math.floor((x - ox) / scale);
     const sy = Math.floor((y - oy) / scale);
     const ch = BABY[sy]?.[sx];
-    return PALETTE[ch >= '0' && ch <= '3' ? Number(ch) : 1];
+    return ch >= '0' && ch <= '3' ? PALETTE[Number(ch)] : BG;
   });
 }
 

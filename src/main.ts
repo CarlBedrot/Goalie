@@ -266,6 +266,8 @@ function interactAt(x: number, y: number) {
       return say('Vattnet glittrar i solen.');
     case '#':
       return say('Ett stort, gammalt träd.');
+    case '*':
+      return say('En rund liten buske. Det prasslar i den.');
   }
 }
 
@@ -523,8 +525,8 @@ function drawWorld(time: number) {
   // Night: dim the world; the characters stay lit so they're easy to see.
   const night = isNight();
   if (night) {
-    ctx.globalAlpha = 0.45;
-    rect(ctx, 0, 0, VW, VH, 3);
+    ctx.globalAlpha = 0.5;
+    rect(ctx, 0, 0, VW, VH, '#1a2050');
     ctx.globalAlpha = 1;
   }
 
@@ -565,21 +567,15 @@ function drawSnow(time: number, night: boolean) {
     const y = (r2 * VH + t * speed) % VH;
     const fx = Math.round(x);
     const fy = Math.round(y);
-    if (night) {
-      rect(ctx, fx, fy, r1 > 0.7 ? 2 : 1, r1 > 0.7 ? 2 : 1, 0);
-    } else if (r1 > 0.5) {
-      // By day the ground is as light as snow, so big flakes get a mid-tone cross around a light centre.
-      rect(ctx, fx - 1, fy, 3, 1, 1);
-      rect(ctx, fx, fy - 1, 1, 3, 1);
-      rect(ctx, fx, fy, 1, 1, 0);
-    } else rect(ctx, fx, fy, 1, 1, 1);
+    const size = r1 > 0.7 ? 2 : 1;
+    rect(ctx, fx, fy, size, size, night ? 0 : '#ffffff');
   }
 }
 
-function drawMeter(x: number, y: number, w: number, value: number, blink: boolean) {
+function drawMeter(x: number, y: number, w: number, value: number, blink: boolean, fill: string) {
   rect(ctx, x, y, w, 5, 0);
   rect(ctx, x + 1, y + 1, w - 2, 3, 3);
-  if (!blink) rect(ctx, x + 1, y + 1, Math.round(((w - 2) * value) / 100), 3, 1);
+  if (!blink) rect(ctx, x + 1, y + 1, Math.round(((w - 2) * value) / 100), 3, fill);
 }
 
 function drawHud(time: number) {
@@ -590,9 +586,9 @@ function drawHud(time: number) {
   const meterW = Math.max(18, Math.min(34, Math.floor((VW - 80) / 2)));
   let x = 2;
   draw(ctx, ICON.food, x, top + 2, false, 0);
-  drawMeter((x += 9), top + 3, meterW, p.hunger, p.hunger < 25 && p.stage !== 'egg' && blink);
+  drawMeter((x += 9), top + 3, meterW, p.hunger, p.hunger < 25 && p.stage !== 'egg' && blink, '#f0a040');
   draw(ctx, ICON.joy, (x += meterW + 4), top + 2, false, 0);
-  drawMeter((x += 9), top + 3, meterW, p.joy, p.joy < 25 && p.stage !== 'egg' && blink);
+  drawMeter((x += 9), top + 3, meterW, p.joy, p.joy < 25 && p.stage !== 'egg' && blink, '#f07890');
   const treats = String(Math.min(999, p.treats));
   const right = VW - 2 - treats.length * CHAR_W;
   drawText(ctx, treats, right, top + 2, 0);

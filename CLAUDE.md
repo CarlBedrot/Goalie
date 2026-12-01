@@ -7,7 +7,7 @@ UI text is Swedish; code and comments are English.
 
 Vite + TypeScript (strict), no framework, no runtime dependencies. The whole screen is the game: a low-resolution
 canvas whose size in game pixels follows the screen's shape, scaled up by a whole number (`resize()` in main.ts) with
-`image-rendering: pixelated`, using a 4-colour palette. No console frame or on-screen d-pad: touch is tap-to-move
+`image-rendering: pixelated`. GBA-style colour: every sprite has its own small palette (`P` in art.ts); UI chrome uses the 4-colour `PALETTE` in gfx.ts (also the CSS vars `--c0..--c3`). No console frame or on-screen d-pad: touch is tap-to-move
 (BFS to the tapped tile, or next to the tapped thing, then use it). HUD and the MÅL/STATUS buttons are drawn on the canvas
 and respect the safe-area insets. Menus that need text input (goals, status) are plain DOM overlays.
 Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `public/sw.js`.
@@ -17,7 +17,7 @@ Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `p
 - `src/state.ts` – save format, goals, XP/levels, hunger/joy decay over real time, evolution rules. Mostly pure functions.
 - `src/main.ts` – game loop: input/taps → update (player, tap-to-move, pet AI, text box, evolution animation) → render. Event queue for messages.
 - `src/world.ts` – the garden map (string legend), collision, tile movement (`Mover`), BFS path finding.
-- `src/art.ts` – all pixel art as strings ('0'-'3' palette index, '.' transparent). Placeholder art, meant to be replaced.
+- `src/art.ts` – all pixel art as strings; each character maps to a colour through the sprite's palette, unknown characters are transparent. Placeholder art, meant to be replaced.
 - `src/gfx.ts` – sprite parsing/patching/caching and the 5x7 bitmap font.
 - `src/menus.ts` – goals (START) and status (SELECT) overlays.
 - `src/input.ts` – keyboard controls (touch lives in main.ts). `src/sfx.ts` – Web Audio beeps and the shared AudioContext.

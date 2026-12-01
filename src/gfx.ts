@@ -1,28 +1,43 @@
 // Tiny 4-colour pixel renderer: sprites from strings, cached as canvases, and a 5x7 bitmap font.
 
-export const PALETTE = ['#e0f8d0', '#88c070', '#346856', '#081820'] as const;
+/** UI colours (HUD, text boxes, buttons, menus): 0 = lightest ... 3 = ink. Sprites carry their own palettes. */
+export const PALETTE = ['#f8f8f8', '#a8c0d8', '#506888', '#283040'] as const;
 export const SCREEN_W = 160;
 export const SCREEN_H = 144;
 
-/** Pixel indices into PALETTE; -1 is transparent. */
-export type Sprite = { w: number; h: number; px: Int8Array };
+/** Maps a character in sprite art to a CSS colour. Characters not in the map are transparent. */
+export type Pal = Record<string, string>;
+/** Pixels are indices into a shared colour table; -1 is transparent. */
+export type Sprite = { w: number; h: number; px: Int16Array; pal: Pal };
 
-/** Build a sprite from rows of '0'-'3' (palette index); any other char is transparent. */
-export function sprite(name: string, rows: string[]): Sprite {
+const COLORS: string[] = [];
+const colorIds = new Map<string, number>();
+function colorId(css: string): number {
+  let id = colorIds.get(css);
+  if (id === undefined) {
+    id = COLORS.length;
+    COLORS.push(css);
+    colorIds.set(css, id);
+  }
+  return id;
+}
+
+/** Build a sprite from rows of characters, coloured by `pal`. */
+export function sprite(name: string, rows: string[], pal: Pal): Sprite {
   const h = rows.length;
   const w = rows[0].length;
-  const px = new Int8Array(w * h).fill(-1);
+  const px = new Int16Array(w * h).fill(-1);
   rows.forEach((r, y) => {
     if (r.length !== w) throw new Error(`sprite "${name}": row ${y} is ${r.length} wide, expected ${w}`);
     for (let x = 0; x < w; x++) {
-      const c = r.charCodeAt(x) - 48;
-      if (c >= 0 && c <= 3) px[y * w + x] = c;
+      const css = pal[r[x]];
+      if (css) px[y * w + x] = colorId(css);
     }
   });
-  return { w, h, px };
+  return { w, h, px, pal };
 }
 
-/** Copy of `base` with patches drawn on top. In a patch, '.' keeps the pixel, ' ' clears it, '0'-'3' sets it. */
+/** Copy of `base` with patches drawn on top, using base's palette. In a patch '.' keeps the pixel and ' ' clears it. */
 export function patch(base: Sprite, ...patches: [x: number, y: number, rows: string[]][]): Sprite {
   const px = base.px.slice();
   for (const [ox, oy, rows] of patches) {
@@ -31,24 +46,24 @@ export function patch(base: Sprite, ...patches: [x: number, y: number, rows: str
         const i = (oy + y) * base.w + ox + x;
         const ch = r[x];
         if (ch === ' ') px[i] = -1;
-        else if (ch >= '0' && ch <= '3') px[i] = Number(ch);
+        else if (base.pal[ch]) px[i] = colorId(base.pal[ch]);
       }
     });
   }
-  return { w: base.w, h: base.h, px };
+  return { ...base, px };
 }
 
 /** Rotate every row left by n pixels (used to animate water). */
 export function shift(s: Sprite, n: number): Sprite {
-  const px = new Int8Array(s.px.length);
+  const px = new Int16Array(s.px.length);
   for (let y = 0; y < s.h; y++)
     for (let x = 0; x < s.w; x++) px[y * s.w + x] = s.px[y * s.w + ((x + n) % s.w)];
-  return { w: s.w, h: s.h, px };
+  return { ...s, px };
 }
 
 const cache = new WeakMap<Sprite, Map<string, HTMLCanvasElement>>();
 
-/** Render a sprite to a canvas once and reuse it. `mono` paints every opaque pixel in one palette colour. */
+/** Render a sprite to a canvas once and reuse it. `mono` paints every opaque pixel in one UI colour. */
 export function toCanvas(s: Sprite, flip = false, mono = -1): HTMLCanvasElement {
   let byKey = cache.get(s);
   if (!byKey) cache.set(s, (byKey = new Map()));
@@ -63,7 +78,7 @@ export function toCanvas(s: Sprite, flip = false, mono = -1): HTMLCanvasElement 
     for (let x = 0; x < s.w; x++) {
       const v = s.px[y * s.w + (flip ? s.w - 1 - x : x)];
       if (v < 0) continue;
-      g.fillStyle = PALETTE[mono >= 0 ? mono : v];
+      g.fillStyle = mono >= 0 ? PALETTE[mono] : COLORS[v];
       g.fillRect(x, y, 1, 1);
     }
   }
@@ -75,8 +90,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: Sprite, x: number, y: num
   ctx.drawImage(toCanvas(s, flip, mono), Math.round(x), Math.round(y));
 }
 
-export function rect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: number): void {
-  ctx.fillStyle = PALETTE[color];
+/** Fill a rectangle with a UI colour index or any CSS colour. */
+export function rect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: number | string): void {
+  ctx.fillStyle = typeof color === 'number' ? PALETTE[color] : color;
   ctx.fillRect(x, y, w, h);
 }
 
