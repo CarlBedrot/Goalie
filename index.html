@@ -3,11 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#d9d3c7" />
+    <meta name="theme-color" content="#081820" />
     <meta name="description" content="Ett litet pixelhusdjur som växer när du klarar dina vardagsmål." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Goalie" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
@@ -15,29 +15,8 @@
     <title>Goalie</title>
   </head>
   <body>
-    <main class="shell">
-      <div class="bezel">
-        <div class="bezel-label"><span class="led" aria-hidden="true"></span>Pocket pal</div>
-        <canvas id="lcd" width="160" height="144" aria-label="Spelskärm"></canvas>
-      </div>
-      <div class="brand">Goalie</div>
-
-      <div class="controls">
-        <div class="dpad" id="dpad" role="group" aria-label="Styrkors">
-          <span class="arm h" aria-hidden="true"></span>
-          <span class="arm v" aria-hidden="true"></span>
-          <span class="hub" aria-hidden="true"></span>
-        </div>
-        <div class="ab">
-          <div class="ab-btn"><button class="round" data-btn="b" aria-label="B">B</button></div>
-          <div class="ab-btn"><button class="round" data-btn="a" aria-label="A">A</button></div>
-        </div>
-        <div class="ss">
-          <div><button class="pill" data-btn="select" aria-label="Status"></button><span>Status</span></div>
-          <div><button class="pill" data-btn="start" aria-label="Mål"></button><span>Mål</span></div>
-        </div>
-      </div>
-    </main>
+    <canvas id="game" aria-label="Goalie, spelvärlden"></canvas>
+    <div id="safe" aria-hidden="true"></div>
     <div id="menu" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

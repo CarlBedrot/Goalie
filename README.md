@@ -1,12 +1,12 @@
 # Goalie
 
-Ett litet pixelhusdjur i Game Boy-stil som växer när du klarar dina små vardagsmål.
+Ett litet pixelhusdjur i retrostil som växer när du klarar dina små vardagsmål.
 Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar offline.
 
 ## Hur spelet fungerar
 
 - Du styr en figur i en liten trädgård. Ditt husdjur (först ett ägg) bor där.
-- **Mål** (START eller skylten): sätt små mål som "5 armhävningar", "Läs 3 sidor" eller "Ring mamma". Målen kommer tillbaka varje dag.
+- **Mål** (knappen MÅL nere till vänster, eller skylten): sätt små mål som "5 armhävningar", "Läs 3 sidor" eller "Ring mamma". Målen kommer tillbaka varje dag.
 - Varje klart mål ger **ett bär** och **XP**. Första målet kläcker ägget.
 - Lägg bär i **skålen** (gå fram och tryck A), så går husdjuret dit och äter.
 - Husdjuret blir hungrigt och mindre glatt med tiden, även när appen är stängd.
@@ -14,8 +14,9 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
   Den vuxna formen beror på vilken kategori du klarat flest mål i:
   Kropp → Starkis, Sinne → Klokis, Hjärta → Gosis, Hem → Pysslis.
 
-Kontroller: pilar/styrkors för att gå, A för att prata och undersöka, håll B för att springa,
-SELECT för status. På tangentbord: piltangenter, Z = A, X = B, Enter = START, Shift = SELECT.
+Hela skärmen är spelet. Tryck på marken för att gå dit (eller håll kvar fingret och styr),
+tryck på saker eller på husdjuret för att gå fram och undersöka. Tryck var som helst för att bläddra i text.
+På dator: piltangenter, Z = undersök, håll X = spring, Enter = mål, Shift = status.
 
 ## Utveckling
 

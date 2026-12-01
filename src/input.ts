@@ -1,4 +1,4 @@
-// Keyboard and on-screen buttons, merged into one simple game-pad.
+// Keyboard controls (desktop). Touch is handled in main.ts as tap-to-move on the game canvas.
 
 import type { Dir } from './world';
 
@@ -25,32 +25,33 @@ const KEY_BTN: Record<string, Btn> = {
 
 export class Input {
   private keyDirs: Dir[] = [];
-  private touchDir: Dir | null = null;
   private held = new Set<Btn>();
   private pressed = new Set<Btn>();
-  /** Called on the first user gesture (audio needs one) and on each button press. */
+  /** Called on every key press (audio needs a user gesture before it can play). */
   onGesture: () => void = () => {};
 
-  constructor(dpad: HTMLElement, buttons: NodeListOf<HTMLElement>) {
+  constructor() {
     const typing = (e: Event) => {
       const t = e.target as HTMLElement | null;
       return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
     };
+    const keyOf = (e: KeyboardEvent) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
     window.addEventListener('keydown', (e) => {
       if (typing(e)) return;
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const k = keyOf(e);
       const dir = KEY_DIR[k];
       const btn = KEY_BTN[k];
       if (dir) {
         if (!this.keyDirs.includes(dir)) this.keyDirs.push(dir);
         e.preventDefault();
       } else if (btn && !e.repeat) {
-        this.down(btn);
+        this.press(btn);
         e.preventDefault();
       }
+      this.onGesture();
     });
     window.addEventListener('keyup', (e) => {
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const k = keyOf(e);
       const dir = KEY_DIR[k];
       if (dir) this.keyDirs = this.keyDirs.filter((d) => d !== dir);
       const btn = KEY_BTN[k];
@@ -58,68 +59,22 @@ export class Input {
     });
     window.addEventListener('blur', () => {
       this.keyDirs = [];
-      this.touchDir = null;
       this.held.clear();
     });
-
-    buttons.forEach((el) => {
-      const btn = el.dataset.btn as Btn;
-      el.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        el.setPointerCapture(e.pointerId);
-        el.classList.add('on');
-        this.down(btn);
-        navigator.vibrate?.(8);
-      });
-      const up = () => {
-        el.classList.remove('on');
-        this.held.delete(btn);
-      };
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', up);
-      el.addEventListener('contextmenu', (e) => e.preventDefault());
-    });
-
-    // The d-pad is one element: the direction comes from where the finger is relative to its centre.
-    const setFromPointer = (e: PointerEvent) => {
-      const r = dpad.getBoundingClientRect();
-      const dx = e.clientX - (r.left + r.width / 2);
-      const dy = e.clientY - (r.top + r.height / 2);
-      const dead = r.width * 0.08;
-      let dir: Dir | null = null;
-      if (Math.hypot(dx, dy) > dead) {
-        dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
-      }
-      if (dir !== this.touchDir && dir) navigator.vibrate?.(5);
-      this.touchDir = dir;
-      dpad.dataset.dir = dir ?? '';
-    };
-    dpad.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      dpad.setPointerCapture(e.pointerId);
-      this.onGesture();
-      setFromPointer(e);
-    });
-    dpad.addEventListener('pointermove', (e) => {
-      if (dpad.hasPointerCapture(e.pointerId)) setFromPointer(e);
-    });
-    const release = () => {
-      this.touchDir = null;
-      dpad.dataset.dir = '';
-    };
-    dpad.addEventListener('pointerup', release);
-    dpad.addEventListener('pointercancel', release);
-    dpad.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  private down(btn: Btn) {
-    this.onGesture();
+  /** Also used by touch: a tap while a text box is open counts as pressing A. */
+  press(btn: Btn): void {
     this.held.add(btn);
     this.pressed.add(btn);
   }
 
+  release(btn: Btn): void {
+    this.held.delete(btn);
+  }
+
   dir(): Dir | null {
-    return this.touchDir ?? this.keyDirs[this.keyDirs.length - 1] ?? null;
+    return this.keyDirs[this.keyDirs.length - 1] ?? null;
   }
 
   isHeld(btn: Btn): boolean {

@@ -1,6 +1,6 @@
 import './style.css';
 import { BOWL, EMOTE, ICON, TRAINER, WATER_FRAMES, petSprite, type EmoteName } from './art';
-import { CHAR_W, LINE_H, PALETTE, SCREEN_H, SCREEN_W, draw, drawText, rect, toCanvas, wrap } from './gfx';
+import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, toCanvas, wrap } from './gfx';
 import { Input } from './input';
 import { openGoals, openStatus, type MenuHost } from './menus';
 import { setSound, sfx, unlockAudio } from './sfx';
@@ -16,22 +16,22 @@ import {
   lookName,
   mood,
   persist,
+  todaysDone,
   type GameEvent,
   type Look,
 } from './state';
-import { MAP_H, MAP_W, Mover, TILE, buildBackground, dirTo, find, stepToward, tileAt } from './world';
+import { MAP_H, MAP_W, Mover, TILE, buildBackground, dirTo, find, stepToward, tileAt, walkable } from './world';
 
 // ---------- setup ----------
 
-const canvas = document.getElementById('lcd') as HTMLCanvasElement;
+const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
-ctx.imageSmoothingEnabled = false;
 
 let save = load();
 decay(save);
 setSound(save.sound);
 
-const input = new Input(document.getElementById('dpad')!, document.querySelectorAll<HTMLElement>('[data-btn]'));
+const input = new Input();
 input.onGesture = unlockAudio;
 
 const background = buildBackground();
@@ -39,9 +39,49 @@ const bowl = find('B');
 const player = new Mover(8, 4);
 const pet = new Mover(5, 5);
 
-const SAY_CHARS = 24; // characters per text box line
-const SAY_LINES = 3;
+const MAP_PX_W = MAP_W * TILE;
+const MAP_PX_H = MAP_H * TILE;
 const EVOLVE_SECONDS = 3.2;
+const HUD_H = 11;
+const SAY_LINES = 3;
+const BOX_H = 44;
+
+// ---------- full-screen pixel canvas ----------
+// The game draws at a low resolution and is scaled up by a whole number so pixels stay square.
+// The view's size in game pixels follows the screen's shape, so the whole screen is game.
+
+let VW = 160;
+let VH = 144;
+let SCALE = 3;
+let SAFE_TOP = 0;
+let SAFE_BOTTOM = 0;
+const safeProbe = document.getElementById('safe')!;
+
+function resize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  SCALE = Math.max(2, Math.ceil(w / MAP_PX_W), Math.ceil(h / MAP_PX_H), Math.ceil(Math.min(w, h) / 180));
+  VW = Math.ceil(w / SCALE);
+  VH = Math.ceil(h / SCALE);
+  canvas.width = VW;
+  canvas.height = VH;
+  canvas.style.width = `${VW * SCALE}px`;
+  canvas.style.height = `${VH * SCALE}px`;
+  const probe = getComputedStyle(safeProbe);
+  SAFE_TOP = Math.ceil(parseFloat(probe.paddingTop) / SCALE);
+  SAFE_BOTTOM = Math.ceil(parseFloat(probe.paddingBottom) / SCALE);
+  ctx.imageSmoothingEnabled = false;
+}
+resize();
+window.addEventListener('resize', resize);
+
+/** Screen buttons drawn in the game, recomputed every frame. */
+type Hit = { x: number; y: number; w: number; h: number };
+const buttons: { goals: Hit; status: Hit } = {
+  goals: { x: 0, y: 0, w: 0, h: 0 },
+  status: { x: 0, y: 0, w: 0, h: 0 },
+};
+const inside = (r: Hit, x: number, y: number) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
 // ---------- transient state ----------
 
@@ -53,6 +93,8 @@ let anim: { from: Look; to: Look; t: number } | null = null;
 let shownLook: Look | null = null;
 let menuOpen = false;
 let emote: { name: EmoteName; until: number } | null = null;
+/** Where a tap sent the player: walk to a tile, or walk next to something and use it. */
+let target: { kind: 'walk' | 'use'; x: number; y: number } | { kind: 'pet' } | null = null;
 let petWait = 1.5;
 let eatTimer = 0;
 let lastPetPat = 0;
@@ -67,8 +109,8 @@ function say(text: string) {
   queue.push({ kind: 'msg', text });
 }
 
-function showEmote(name: EmoteName, seconds = 1.6) {
-  emote = { name, until: performance.now() + seconds * 1000 };
+function showEmote(n: EmoteName, seconds = 1.6) {
+  emote = { name: n, until: performance.now() + seconds * 1000 };
 }
 
 // ---------- greeting on open ----------
@@ -78,7 +120,7 @@ function greet() {
   if (!save.seenIntro) {
     say('Hej! Det här är din trädgård. Och där borta ligger ett ägg...');
     say('Ägget kläcks när du klarar ditt första mål för dagen. Små mål räcker, som 5 armhävningar.');
-    say('Tryck START för dina mål, eller gå till skylten. Styr med pilarna, A pratar och undersöker.');
+    say('Tryck på marken för att gå, och på saker för att undersöka dem. Dina mål hittar du under MÅL.');
     save.seenIntro = true;
   } else if (save.lastOpenDay !== today) {
     say(`God morgon! Ny dag, nya mål. ${name()} väntar på dig.`);
@@ -115,11 +157,16 @@ function nextEvent() {
   }
 }
 
+function boxChars() {
+  return Math.floor((VW - 4 - 16) / CHAR_W);
+}
+
 function openBox(text: string) {
-  const lines = wrap(text, SAY_CHARS);
+  const lines = wrap(text, boxChars());
   const pages: string[][] = [];
   for (let i = 0; i < lines.length; i += SAY_LINES) pages.push(lines.slice(i, i + SAY_LINES));
   box = { pages, page: 0, shown: 0 };
+  target = null;
 }
 
 function pageLength(b: Box) {
@@ -173,6 +220,7 @@ const host: MenuHost = {
 
 function openMenu(which: 'goals' | 'status') {
   menuOpen = true;
+  target = null;
   sfx.open();
   if (which === 'goals') openGoals(host);
   else openStatus(host);
@@ -180,8 +228,7 @@ function openMenu(which: 'goals' | 'status') {
 
 // ---------- interaction ----------
 
-function interact() {
-  const { x, y } = player.ahead();
+function interactAt(x: number, y: number) {
   if (x === pet.tx && y === pet.ty) return patPet();
   switch (tileAt(x, y)) {
     case 'B': {
@@ -190,7 +237,7 @@ function interact() {
         sfx.blip();
         say(`Du lade ett bär i skålen. ${save.pet.stage === 'egg' ? 'Ägget kan inte äta än...' : `${name()} kommer springande!`}`);
       } else if (r === 'full') say('Skålen är redan full.');
-      else say('Du har inga bär. Klara ett mål (START) så får du ett!');
+      else say('Du har inga bär. Klara ett mål under MÅL så får du ett!');
       save_();
       return;
     }
@@ -200,6 +247,9 @@ function interact() {
       return say('Dörren är låst. Huset öppnar i en senare version!');
     case 'N':
       return say('Genom fönstret ser du ett mysigt litet rum.');
+    case 'R':
+    case 'W':
+      return say('Ditt lilla hus.');
     case 'w':
       return say('Vattnet glittrar i solen.');
     case '#':
@@ -234,10 +284,88 @@ function patPet() {
   }
 }
 
+// ---------- touch: tap to walk, tap things to use them ----------
+
+let dragging = false;
+
+function toGame(e: PointerEvent) {
+  return { x: e.clientX / SCALE, y: e.clientY / SCALE };
+}
+
+function aimAt(gx: number, gy: number, fromDrag: boolean) {
+  const { cx, cy } = camera();
+  const wx = gx + cx;
+  const wy = gy + cy;
+  if (!fromDrag && hitsPet(wx, wy)) {
+    target = { kind: 'pet' };
+    return;
+  }
+  const x = Math.floor(wx / TILE);
+  const y = Math.floor(wy / TILE);
+  if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return;
+  if (walkable(x, y)) target = { kind: 'walk', x, y };
+  else if (!fromDrag) target = { kind: 'use', x, y };
+}
+
+function hitsPet(wx: number, wy: number) {
+  return wx >= pet.x - 2 && wx < pet.x + TILE + 2 && wy >= pet.y - 4 && wy < pet.y + TILE + 2;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  unlockAudio();
+  if (menuOpen || anim) return;
+  if (box || queue.length) return input.press('a');
+  const { x, y } = toGame(e);
+  if (inside(buttons.goals, x, y)) return openMenu('goals');
+  if (inside(buttons.status, x, y)) return openMenu('status');
+  canvas.setPointerCapture(e.pointerId);
+  dragging = true;
+  aimAt(x, y, false);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging || box || menuOpen) return;
+  // Dragging steers the walk, so you can hold a finger down and lead the way.
+  if (target?.kind === 'walk') {
+    const { x, y } = toGame(e);
+    aimAt(x, y, true);
+  }
+});
+const endDrag = () => {
+  dragging = false;
+  input.release('a');
+};
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
 // ---------- update ----------
 
 const blockedByPet = (x: number, y: number) => x === pet.tx && y === pet.ty;
 const blockedByPlayer = (x: number, y: number) => x === player.tx && y === player.ty;
+const adjacent = (ax: number, ay: number, bx: number, by: number) => Math.abs(ax - bx) + Math.abs(ay - by) === 1;
+
+/** One step of tap-to-move. Called whenever the player is standing still. */
+function followTarget() {
+  if (!target) return;
+  if (target.kind === 'walk') {
+    const { x, y } = target;
+    if (player.tx === x && player.ty === y) return void (target = null);
+    // Tapped the pet's tile? Walking there is impossible, so go and pat it instead.
+    if (x === pet.tx && y === pet.ty && save.pet.stage !== 'egg') return void (target = { kind: 'pet' });
+    const d = stepToward(player.tx, player.ty, (tx, ty) => tx === x && ty === y, blockedByPet);
+    if (!d || !player.tryStep(d, blockedByPet)) target = null;
+    return;
+  }
+  const goal = target.kind === 'pet' ? { x: pet.tx, y: pet.ty } : { x: target.x, y: target.y };
+  if (adjacent(player.tx, player.ty, goal.x, goal.y)) {
+    player.dir = dirTo(goal.x - player.tx, goal.y - player.ty);
+    target = null;
+    return interactAt(goal.x, goal.y);
+  }
+  const d = stepToward(player.tx, player.ty, (tx, ty) => adjacent(tx, ty, goal.x, goal.y), blockedByPet);
+  if (!d || !player.tryStep(d, blockedByPet)) target = null;
+}
 
 function updatePet(dt: number) {
   const p = save.pet;
@@ -247,7 +375,7 @@ function updatePet(dt: number) {
   if (pet.moving) return;
 
   if (save.bowlFull) {
-    const nextToBowl = (x: number, y: number) => Math.abs(x - bowl.x) + Math.abs(y - bowl.y) === 1;
+    const nextToBowl = (x: number, y: number) => adjacent(x, y, bowl.x, bowl.y);
     if (nextToBowl(pet.tx, pet.ty)) {
       pet.dir = dirTo(bowl.x - pet.tx, bowl.y - pet.ty);
       eatTimer += dt;
@@ -266,6 +394,8 @@ function updatePet(dt: number) {
     return;
   }
 
+  // Hold still while the player is coming over to pat it.
+  if (target?.kind === 'pet') return;
   petWait -= dt;
   if (petWait > 0) return;
   const lazy = m === 'starving' || m === 'sad' ? 2 : 1;
@@ -321,19 +451,24 @@ function update(dt: number) {
 
   if (input.take('start')) return openMenu('goals');
   if (input.take('select')) return openMenu('status');
-  if (input.take('a') && !player.moving) interact();
+  if (input.take('a') && !player.moving) {
+    const { x, y } = player.ahead();
+    interactAt(x, y);
+  }
   input.take('b');
 
   if (!player.moving) {
     const d = input.dir();
     bumpCooldown -= dt;
-    if (d && !player.tryStep(d, blockedByPet) && bumpCooldown <= 0) {
-      sfx.bump();
-      bumpCooldown = 0.35;
-    }
+    if (d) {
+      target = null;
+      if (!player.tryStep(d, blockedByPet) && bumpCooldown <= 0) {
+        sfx.bump();
+        bumpCooldown = 0.35;
+      }
+    } else followTarget();
   }
-  // Hold B to run.
-  player.update(dt, input.isHeld('b') ? 8 : 4.5);
+  player.update(dt, input.isHeld('b') ? 8 : 5);
   updatePet(dt);
   updateMoodEmotes(dt);
 }
@@ -341,20 +476,32 @@ function update(dt: number) {
 // ---------- render ----------
 
 function camera() {
-  const cx = Math.max(0, Math.min(MAP_W * TILE - SCREEN_W, player.x + 8 - SCREEN_W / 2));
-  const cy = Math.max(0, Math.min(MAP_H * TILE - SCREEN_H, player.y + 8 - SCREEN_H / 2));
-  return { cx: Math.round(cx), cy: Math.round(cy) };
+  const center = (pos: number, view: number, size: number) =>
+    view >= size ? -Math.floor((view - size) / 2) : Math.round(Math.max(0, Math.min(size - view, pos + 8 - view / 2)));
+  // Keep the player a little below the HUD's centre so the top bar doesn't cover them.
+  return { cx: center(player.x, VW, MAP_PX_W), cy: center(player.y - (SAFE_TOP + HUD_H) / 2, VH, MAP_PX_H) };
 }
 
 function drawWorld(time: number) {
   const { cx, cy } = camera();
+  rect(ctx, 0, 0, VW, VH, 2);
   ctx.drawImage(background, -cx, -cy);
 
   const waterFrame = WATER_FRAMES[Math.floor(time / 450) % WATER_FRAMES.length];
-  for (let y = Math.floor(cy / TILE); y <= Math.floor((cy + SCREEN_H) / TILE); y++)
-    for (let x = Math.floor(cx / TILE); x <= Math.floor((cx + SCREEN_W) / TILE); x++)
+  for (let y = Math.max(0, Math.floor(cy / TILE)); y <= Math.floor((cy + VH) / TILE); y++)
+    for (let x = Math.max(0, Math.floor(cx / TILE)); x <= Math.floor((cx + VW) / TILE); x++)
       if (tileAt(x, y) === 'w') draw(ctx, waterFrame, x * TILE - cx, y * TILE - cy);
   draw(ctx, save.bowlFull ? BOWL.full : BOWL.empty, bowl.x * TILE - cx, bowl.y * TILE - cy);
+
+  // Where the player is walking to.
+  if (target?.kind === 'walk' && Math.floor(time / 250) % 2 === 0) {
+    const mx = target.x * TILE - cx;
+    const my = target.y * TILE - cy;
+    for (const [ox, oy] of [[1, 1], [11, 1], [1, 11], [11, 11]]) {
+      rect(ctx, mx + ox, my + oy, 4, 1, 3);
+      rect(ctx, mx + ox + (ox > 1 ? 3 : 0), my + oy + (oy > 1 ? -3 : 0), 1, 4, 3);
+    }
+  }
 
   const look = shownLook ?? save.pet;
   const m = mood(save.pet);
@@ -377,65 +524,95 @@ function drawWorld(time: number) {
   else drawPet(), drawPlayer();
 }
 
-function drawMeter(x: number, value: number, blink: boolean) {
-  rect(ctx, x, 3, 26, 5, 0);
-  rect(ctx, x + 1, 4, 24, 3, 3);
-  if (!blink) rect(ctx, x + 1, 4, Math.round((24 * value) / 100), 3, 1);
+function drawMeter(x: number, y: number, w: number, value: number, blink: boolean) {
+  rect(ctx, x, y, w, 5, 0);
+  rect(ctx, x + 1, y + 1, w - 2, 3, 3);
+  if (!blink) rect(ctx, x + 1, y + 1, Math.round(((w - 2) * value) / 100), 3, 1);
 }
 
 function drawHud(time: number) {
   const p = save.pet;
-  rect(ctx, 0, 0, SCREEN_W, 11, 3);
+  const top = SAFE_TOP;
+  rect(ctx, 0, 0, VW, top + HUD_H, 3);
   const blink = Math.floor(time / 400) % 2 === 0;
-  draw(ctx, ICON.food, 2, 2, false, 0);
-  drawMeter(11, p.hunger, p.hunger < 25 && p.stage !== 'egg' && blink);
-  draw(ctx, ICON.joy, 42, 2, false, 0);
-  drawMeter(51, p.joy, p.joy < 25 && p.stage !== 'egg' && blink);
-  drawText(ctx, `LV${levelOf(p.xp)}`, 84, 2, 0);
-  draw(ctx, ICON.berry, 120, 2, false, 0);
-  drawText(ctx, String(Math.min(999, p.treats)), 130, 2, 0);
+  const meterW = Math.max(18, Math.min(34, Math.floor((VW - 80) / 2)));
+  let x = 2;
+  draw(ctx, ICON.food, x, top + 2, false, 0);
+  drawMeter((x += 9), top + 3, meterW, p.hunger, p.hunger < 25 && p.stage !== 'egg' && blink);
+  draw(ctx, ICON.joy, (x += meterW + 4), top + 2, false, 0);
+  drawMeter((x += 9), top + 3, meterW, p.joy, p.joy < 25 && p.stage !== 'egg' && blink);
+  const treats = String(Math.min(999, p.treats));
+  const right = VW - 2 - treats.length * CHAR_W;
+  drawText(ctx, treats, right, top + 2, 0);
+  draw(ctx, ICON.berry, right - 9, top + 2, false, 0);
+  const lv = `LV${levelOf(p.xp)}`;
+  drawText(ctx, lv, right - 13 - lv.length * CHAR_W, top + 2, 0);
+}
+
+function drawButton(r: Hit, label: string) {
+  rect(ctx, r.x, r.y, r.w, r.h, 3);
+  rect(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 0);
+  rect(ctx, r.x + 1, r.y + r.h - 2, r.w - 2, 1, 1);
+  drawText(ctx, label, r.x + 5, r.y + 4, 3);
+}
+
+function drawButtons(time: number) {
+  const done = todaysDone(save).length;
+  const total = save.goals.length;
+  const goalsLabel = `MÅL ${done}/${total}`;
+  const h = 15;
+  const y = VH - SAFE_BOTTOM - h - 3;
+  buttons.goals = { x: 3, y, w: normalizeText(goalsLabel).length * CHAR_W + 9, h };
+  buttons.status = { x: VW - 3 - (6 * CHAR_W + 9), y, w: 6 * CHAR_W + 9, h };
+  drawButton(buttons.goals, goalsLabel);
+  drawButton(buttons.status, 'STATUS');
+  // Nudge: a blinking dot while today's goals are not all done.
+  if (done < total && Math.floor(time / 500) % 2 === 0) rect(ctx, buttons.goals.x + buttons.goals.w - 3, y - 1, 3, 3, 2);
 }
 
 function drawBox(b: Box, time: number) {
-  rect(ctx, 2, 98, 156, 44, 3);
-  rect(ctx, 4, 100, 152, 40, 0);
+  const y = VH - SAFE_BOTTOM - BOX_H - 2;
+  rect(ctx, 2, y, VW - 4, BOX_H, 3);
+  rect(ctx, 4, y + 2, VW - 8, BOX_H - 4, 0);
   let left = Math.floor(b.shown);
   b.pages[b.page].forEach((line, i) => {
     const visible = line.slice(0, Math.max(0, left));
     left -= line.length;
-    drawText(ctx, visible, 8, 104 + i * LINE_H, 3);
+    drawText(ctx, visible, 8, y + 6 + i * LINE_H, 3);
   });
-  if (b.shown >= pageLength(b) && Math.floor(time / 350) % 2 === 0) draw(ctx, ICON.more, 147, 134);
+  if (b.shown >= pageLength(b) && Math.floor(time / 350) % 2 === 0) draw(ctx, ICON.more, VW - 13, y + BOX_H - 10);
 }
 
 function drawEvolution(a: { from: Look; to: Look; t: number }) {
   const t = a.t / EVOLVE_SECONDS;
-  rect(ctx, 0, 0, SCREEN_W, SCREEN_H, 0);
+  rect(ctx, 0, 0, VW, VH, 0);
+  const midX = Math.floor(VW / 2);
+  const midY = Math.floor(VH / 2) - 10;
   // Alternate faster and faster between the old and new silhouettes, then flash and reveal.
   const period = Math.max(0.05, 0.45 * (1 - t));
   const showNew = t > 0.92 || Math.floor(a.t / period) % 2 === 1;
-  const look = showNew ? a.to : a.from;
   const silhouette = t > 0.15 && t < 0.92;
-  const img = toCanvas(petSprite(look), false, silhouette ? 3 : -1);
-  ctx.drawImage(img, SCREEN_W / 2 - 24, 36, 48, 48);
+  const img = toCanvas(petSprite(showNew ? a.to : a.from), false, silhouette ? 3 : -1);
+  ctx.drawImage(img, midX - 24, midY - 24, 48, 48);
   const sparkle = Math.floor(a.t * 8) % 2;
   for (let i = 0; i < 6; i++) {
     const ang = i * (Math.PI / 3) + a.t * 2;
     const r = 40 - t * 10;
-    rect(ctx, SCREEN_W / 2 + Math.cos(ang) * r - 1, 60 + Math.sin(ang) * r - 1, 2 + sparkle, 2 + sparkle, 2);
+    rect(ctx, midX + Math.cos(ang) * r - 1, midY + Math.sin(ang) * r - 1, 2 + sparkle, 2 + sparkle, 2);
   }
-  if (t > 0.88 && t < 0.94) rect(ctx, 0, 0, SCREEN_W, SCREEN_H, 0);
+  if (t > 0.88 && t < 0.94) rect(ctx, 0, 0, VW, VH, 0);
   const label = a.from.stage === 'egg' ? '...' : `${name()}?!`;
-  drawText(ctx, label, Math.round(SCREEN_W / 2 - (label.length * CHAR_W) / 2), 108, 3);
+  drawText(ctx, label, Math.round(midX - (label.length * CHAR_W) / 2), midY + 40, 3);
 }
 
 function render(time: number) {
   ctx.fillStyle = PALETTE[0];
-  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+  ctx.fillRect(0, 0, VW, VH);
   if (anim) return drawEvolution(anim);
   drawWorld(time);
   drawHud(time);
   if (box) drawBox(box, time);
+  else if (!queue.length) drawButtons(time);
 }
 
 // ---------- loop ----------
@@ -463,7 +640,21 @@ requestAnimationFrame(frame);
 
 // Open with ?debug to poke at the game from the browser console (and from automated tests).
 if (new URLSearchParams(location.search).has('debug')) {
-  Object.assign(window, { goalie: { player, pet, get save() { return save; }, get busy() { return !!(box || anim || queue.length || menuOpen); } } });
+  Object.assign(window, {
+    goalie: {
+      player,
+      pet,
+      get save() {
+        return save;
+      },
+      get busy() {
+        return !!(box || anim || queue.length || menuOpen);
+      },
+      get view() {
+        return { VW, VH, SCALE, ...camera() };
+      },
+    },
+  });
 }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
