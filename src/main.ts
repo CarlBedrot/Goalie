@@ -245,12 +245,16 @@ function interactAt(x: number, y: number) {
   switch (tileAt(x, y)) {
     case 'B': {
       const r = fillBowl(save);
-      if (r === 'ok' || r === 'golden') {
+      if (r.kind === 'ok' && r.food) {
         sfx.blip();
-        const what = r === 'golden' ? 'ett gyllene bär' : 'ett bär';
-        say(`Du lade ${what} i skålen. ${save.pet.stage === 'egg' ? 'Ägget kan inte äta än...' : `${name()} kommer springande!`}`);
-      } else if (r === 'full') say('Skålen är redan full.');
-      else say('Du har inga bär. Klara ett mål under MÅL så får du ett!');
+        const left = save.pocket.length;
+        say(
+          `Du lade "${r.food.title}" i skålen${r.food.golden ? ' (gyllene!)' : ''}. ` +
+            (save.pet.stage === 'egg' ? 'Ägget kan inte äta än...' : `${name()} kommer springande!`) +
+            (left ? ` ${left} kvar i fickan.` : ''),
+        );
+      } else if (r.kind === 'full') say('Skålen är redan full. Vänta tills den är tom.');
+      else say('Fickan är tom. Klara ett mål under MÅL så får du mat att lägga här!');
       save_();
       return;
     }
@@ -400,12 +404,12 @@ function updatePet(dt: number) {
       eatTimer += dt;
       if (eatTimer > 0.8) {
         eatTimer = 0;
-        const golden = eat(save);
+        const { golden, title } = eat(save);
         save_();
         if (golden) sfx.level();
         else sfx.eat();
         showEmote('heart', golden ? 3 : 1.6);
-        say(golden ? `${name()} åt det gyllene bäret och är proppmätt och jätteglad!` : `${name()} åt upp bäret. Mums!`);
+        say(golden ? `${name()} åt upp "${title}" och är proppmätt och jätteglad!` : `${name()} åt upp "${title}". Mums!`);
       }
       return;
     }
@@ -592,11 +596,11 @@ function drawHud(time: number) {
   drawMeter((x += 9), top + 3, meterW, p.hunger, p.hunger < 25 && p.stage !== 'egg' && blink, '#f0a040');
   draw(ctx, ICON.joy, (x += meterW + 4), top + 2, false, 0);
   drawMeter((x += 9), top + 3, meterW, p.joy, p.joy < 25 && p.stage !== 'egg' && blink, '#f07890');
-  // Golden berries count too; the icon turns gold while you have one.
-  const treats = String(Math.min(999, p.treats + p.golden));
+  // Food in the pocket (completed goals not yet put in the bowl); the icon turns gold while one is golden.
+  const treats = String(Math.min(999, save.pocket.length));
   const right = VW - 2 - treats.length * CHAR_W;
   drawText(ctx, treats, right, top + 2, 0);
-  if (p.golden > 0) draw(ctx, ICON.goldBerry, right - 9, top + 2);
+  if (save.pocket.some((f) => f.golden)) draw(ctx, ICON.goldBerry, right - 9, top + 2);
   else draw(ctx, ICON.berry, right - 9, top + 2, false, 0);
   const lv = `LV${levelOf(p.xp)}`;
   drawText(ctx, lv, right - 13 - lv.length * CHAR_W, top + 2, 0);

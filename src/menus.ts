@@ -107,7 +107,13 @@ export function openGoals(h: MenuHost): void {
   const s = h.save;
 
   const render = (keepTitle = '') => {
-    const done = new Set(todaysDone(s).map((c) => c.id));
+    const doneToday = todaysDone(s);
+    const done = new Set(doneToday.filter((c) => !c.fed).map((c) => c.id)); // done, food still in the pocket
+    const fed = new Set(doneToday.filter((c) => c.fed).map((c) => c.id)); // eaten: hidden from the list
+    const bonus = bonusFor(s);
+    const visible = s.goals.filter((g) => !fed.has(g.id));
+    const eatenTitles = [...(fed.has(bonus.id) ? [bonus.title] : []), ...s.goals.filter((g) => fed.has(g.id)).map((g) => g.title)];
+    const pocketLabel = s.pocket.length ? ` · ${s.pocket.length} i fickan` : '';
     const have = new Set(s.goals.map((g) => g.title.toLowerCase()));
     const suggestions = CATEGORIES[pickedCategory].suggestions.filter((t) => !have.has(t.toLowerCase()));
     show(`
@@ -116,28 +122,33 @@ export function openGoals(h: MenuHost): void {
           <h2>Dagens mål</h2>
           <button class="x" data-act="close" aria-label="Stäng">✕</button>
         </header>
-        <p class="meta">${regularDoneCount(s)}/${s.goals.length} klara · svit ${days(currentStreak(s))} · ${s.pet.treats} bär${s.pet.golden ? ` + ${s.pet.golden} gyllene` : ''}</p>
-        ${(() => {
-          const b = bonusFor(s);
-          const isDone = done.has(b.id);
-          return `<div class="goal bonus${isDone ? ' done' : ''}">
-            <button class="check" data-act="toggle" data-id="${b.id}" aria-pressed="${isDone}" aria-label="${isDone ? 'Ångra' : 'Klar'}: ${esc(b.title)}">${isDone ? '✓' : '★'}</button>
-            <span class="goal-text"><span class="kicker">Dagens bonusmål · dubbel XP + gyllene bär</span><span class="title">${esc(b.title)}</span><span class="tag tag-${b.category}">${CATEGORIES[b.category].label}</span></span>
+        <p class="meta">${regularDoneCount(s)}/${s.goals.length} klara · svit ${days(currentStreak(s))}${pocketLabel}</p>
+        ${
+          fed.has(bonus.id)
+            ? ''
+            : (() => {
+                const isDone = done.has(bonus.id);
+                return `<div class="goal bonus${isDone ? ' done' : ''}">
+            <button class="check" data-act="toggle" data-id="${bonus.id}" aria-pressed="${isDone}" aria-label="${isDone ? 'Ångra' : 'Klar'}: ${esc(bonus.title)}">${isDone ? '✓' : '★'}</button>
+            <span class="goal-text"><span class="kicker">${isDone ? 'I fickan · lägg den i skålen' : 'Dagens bonusmål · dubbel XP + gyllene mat'}</span><span class="title">${esc(bonus.title)}</span><span class="tag tag-${bonus.category}">${CATEGORIES[bonus.category].label}</span></span>
           </div>`;
-        })()}
+              })()
+        }
         ${s.goals.length === 0 ? '<p class="empty">Inga mål än. Lägg till ett litet mål nedan.</p>' : ''}
+        ${s.goals.length > 0 && visible.length === 0 ? '<p class="empty">Alla dagens mål är klara och uppätna. Nya mål i morgon!</p>' : ''}
         <ul class="goals">
-          ${s.goals
+          ${visible
             .map((g) => {
               const isDone = done.has(g.id);
               return `<li class="goal${isDone ? ' done' : ''}">
                 <button class="check" data-act="toggle" data-id="${g.id}" aria-pressed="${isDone}" aria-label="${isDone ? 'Ångra' : 'Klar'}: ${esc(g.title)}">${isDone ? '✓' : ''}</button>
-                <span class="goal-text"><span class="title">${esc(g.title)}</span><span class="tag tag-${g.category}">${CATEGORIES[g.category].label}</span></span>
+                <span class="goal-text">${isDone ? '<span class="kicker">I fickan · lägg den i skålen</span>' : ''}<span class="title">${esc(g.title)}</span><span class="tag tag-${g.category}">${CATEGORIES[g.category].label}</span></span>
                 <button class="del${armed === g.id ? ' armed' : ''}" data-act="remove" data-id="${g.id}" aria-label="${armed === g.id ? 'Tryck igen för att ta bort' : 'Ta bort'} ${esc(g.title)}">${armed === g.id ? 'Ta bort?' : '×'}</button>
               </li>`;
             })
             .join('')}
         </ul>
+        ${eatenTitles.length ? `<p class="eaten"><b>Klart idag:</b> ${eatenTitles.map(esc).join(' · ')}</p>` : ''}
         <form class="add" autocomplete="off">
           <input name="title" maxlength="48" placeholder="Nytt mål, t.ex. ring mormor" value="${esc(keepTitle)}" enterkeyhint="done" />
           <div class="cats" role="radiogroup" aria-label="Kategori">
@@ -154,7 +165,7 @@ export function openGoals(h: MenuHost): void {
                 .join('')}</div>`
             : ''
         }
-        <p class="hint">Varje klart mål ger ett bär och XP. Lägg bären i skålen i trädgården så äter ${esc(s.pet.name)}. Målen kommer tillbaka varje dag.</p>
+        <p class="hint">Bocka av ett mål när du gjort det. Då hamnar det i fickan som mat. Gå till skålen och lägg i det, så äter ${esc(s.pet.name)} upp det och målet är klart för i dag. Målen kommer tillbaka varje dag.</p>
       </section>`);
   };
 
@@ -269,7 +280,7 @@ export function openStatus(h: MenuHost): void {
           <dt>Mätt</dt><dd>${meter(p.hunger)}</dd>
           <dt>Glad</dt><dd>${meter(p.joy)}</dd>
           <dt>XP</dt><dd>${meter(p.xp - lo, hi - lo)} <small>${p.xp - lo}/${hi - lo}</small></dd>
-          <dt>Bär</dt><dd>${p.treats}${p.golden ? ` + ${p.golden} gyllene` : ''}</dd>
+          <dt>Fickan</dt><dd>${s.pocket.length ? s.pocket.map((f) => esc(f.title) + (f.golden ? ' (gyllene)' : '')).join(', ') : 'tom'}</dd>
         </dl>
         <p class="hint">${next}</p>
         <h3>Klarade mål per kategori</h3>

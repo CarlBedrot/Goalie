@@ -7,14 +7,14 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
 
 - Du styr en figur i en liten trädgård. Ditt husdjur (först ett ägg) bor där.
 - **Mål** (knappen MÅL nere till vänster, eller skylten): sätt små mål som "5 armhävningar", "Läs 3 sidor" eller "Ring mamma". Målen kommer tillbaka varje dag.
-- Varje klart mål ger **ett bär** och **XP**. Första målet kläcker ägget.
-- Lägg bär i **skålen** (gå fram och tryck A), så går husdjuret dit och äter.
+- Varje mål du bockar av ger **XP** och hamnar **i fickan som mat**. Första målet kläcker ägget.
+- Lägg maten i **skålen** (gå fram och tryck), så går husdjuret dit och äter. Då försvinner målet från dagens lista.
 - Husdjuret blir hungrigt och mindre glatt med tiden, även när appen är stängd.
 - **Utveckling:** Ägg → Bebis (första målet) → Unge (nivå 4) → vuxen form (nivå 8).
   Den vuxna formen beror på vilken kategori du klarat flest mål i:
   Kropp → Starkis, Sinne → Klokis, Hjärta → Gosis, Hem → Pysslis.
 
-- **Dagens bonusmål:** ett nytt varje dag. Ger ett gyllene bär (gör husdjuret proppmätt) och dubbel XP.
+- **Dagens bonusmål:** ett nytt varje dag. Blir gyllene mat (gör husdjuret proppmätt) och ger dubbel XP.
 - **Svit:** klarar du minst ett mål om dagen växer sviten. 3 dagar låser upp en keps, 7 en blomkrans, 30 en krona.
 - **Dagbok:** under STATUS ser du de senaste fem veckorna, din svit och ditt rekord.
 - **Dag och natt:** husdjuret sover mellan 21 och 7 (det vaknar bara om det finns mat i skålen). På vintern snöar det.

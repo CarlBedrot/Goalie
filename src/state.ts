@@ -45,14 +45,15 @@ export type Pet = {
   xp: number;
   hunger: number; // 0 = starving, 100 = full
   joy: number; // 0 = sad, 100 = happy
-  treats: number; // berries earned from goals, used to fill the bowl
-  golden: number; // golden berries from the daily bonus goal: fill the pet up completely
   points: Record<Category, number>; // goals done per category, decides the adult form
   bornAt: number | null;
 };
 
 export type Goal = { id: string; title: string; category: Category; createdAt: number };
-export type Completion = { id: string; xp: number };
+/** fed: the food from this goal has been put in the bowl, so it no longer shows in today's list. */
+export type Completion = { id: string; xp: number; fed?: boolean };
+/** A completed goal waiting in the pocket to be put in the bowl. Golden = from the daily bonus goal. */
+export type Food = { id: string; day: string; title: string; golden: boolean };
 
 export type Save = {
   v: 1;
@@ -64,6 +65,8 @@ export type Save = {
   lastOpenDay: string | null;
   bowlFull: boolean;
   bowlGolden: boolean;
+  bowlTitle: string | null;
+  pocket: Food[];
   seenIntro: boolean;
   sound: boolean;
   music: boolean;
@@ -126,8 +129,6 @@ export function freshSave(now = Date.now()): Save {
       xp: 0,
       hunger: 100,
       joy: 100,
-      treats: 0,
-      golden: 0,
       points: { body: 0, mind: 0, heart: 0, home: 0 },
       bornAt: null,
     },
@@ -138,6 +139,8 @@ export function freshSave(now = Date.now()): Save {
     lastOpenDay: null,
     bowlFull: false,
     bowlGolden: false,
+    bowlTitle: null,
+    pocket: [],
     seenIntro: false,
     sound: true,
     music: true,
@@ -154,11 +157,22 @@ export function load(): Save {
     const parsed = JSON.parse(raw) as Partial<Save>;
     if (parsed.v !== 1) return freshSave();
     const base = freshSave();
-    return {
+    const save = {
       ...base,
       ...parsed,
       pet: { ...base.pet, ...parsed.pet, points: { ...base.pet.points, ...parsed.pet?.points } },
     } as Save;
+    // Older saves counted anonymous berries; turn them into food in the pocket.
+    if (!Array.isArray(parsed.pocket)) {
+      const old = parsed.pet as { treats?: number; golden?: number } | undefined;
+      save.pocket = [
+        ...Array.from({ length: old?.golden ?? 0 }, (_, i) => ({ id: `old-g${i}`, day: '', title: 'Gyllene bär', golden: true })),
+        ...Array.from({ length: old?.treats ?? 0 }, (_, i) => ({ id: `old-${i}`, day: '', title: 'Bär', golden: false })),
+      ];
+    }
+    delete (save.pet as { treats?: number }).treats;
+    delete (save.pet as { golden?: number }).golden;
+    return save;
   } catch {
     return freshSave();
   }
@@ -314,15 +328,14 @@ export function completeGoal(s: Save, id: string, now = Date.now()): GameEvent[]
   const before = levelOf(p.xp);
   list.push({ id, xp: gain });
   p.xp += gain;
-  if (bonus) p.golden += 1;
-  else p.treats += 1;
+  s.pocket.push({ id, day: today, title: goal.title, golden: !!bonus });
   p.joy = clamp(p.joy + 8);
   p.points[goal.category] += 1;
 
   const events: GameEvent[] = [
     bonus
-      ? { kind: 'msg', text: `Bonusmålet klart! "${goal.title}". +1 gyllene bär och dubbel XP: +${gain}.`, sfx: 'level' }
-      : { kind: 'msg', text: `Bra jobbat! "${goal.title}" klart. +1 bär och +${gain} XP.`, sfx: 'goal' },
+      ? { kind: 'msg', text: `Bonusmålet klart! "${goal.title}" ligger nu i fickan som gyllene mat. Dubbel XP: +${gain}.`, sfx: 'level' }
+      : { kind: 'msg', text: `Bra jobbat! "${goal.title}" ligger nu i fickan. Lägg den i skålen! +${gain} XP.`, sfx: 'goal' },
     ...bumpStreak(s, today),
   ];
   if (starving) events.push({ kind: 'msg', text: `${name} är för hungrig för att växa ordentligt. Mata den vid skålen!` });
@@ -332,17 +345,17 @@ export function completeGoal(s: Save, id: string, now = Date.now()): GameEvent[]
   return events;
 }
 
-/** Undo today's completion of a goal (a mis-tap). Growth that already happened stays. */
+/** Undo today's completion of a goal (a mis-tap), as long as its food is still in the pocket. Growth that already happened stays. */
 export function uncompleteGoal(s: Save, id: string, now = Date.now()): void {
   const today = dayKey(new Date(now));
   const list = s.done[today];
   const entry = list?.find((c) => c.id === id);
-  if (!list || !entry) return;
+  const inPocket = s.pocket.findIndex((f) => f.id === id && f.day === today);
+  if (!list || !entry || inPocket < 0) return;
+  s.pocket.splice(inPocket, 1);
   s.done[today] = list.filter((c) => c !== entry);
   const p = s.pet;
   p.xp = Math.max(0, p.xp - entry.xp);
-  if (isBonusId(id)) p.golden = Math.max(0, p.golden - 1);
-  else p.treats = Math.max(0, p.treats - 1);
   p.joy = clamp(p.joy - 8);
   const goal = isBonusId(id) ? bonusFor(s, today) : s.goals.find((g) => g.id === id);
   if (goal) p.points[goal.category] = Math.max(0, p.points[goal.category] - 1);
@@ -362,29 +375,34 @@ export function removeGoal(s: Save, id: string): void {
   s.goals = s.goals.filter((g) => g.id !== id);
 }
 
-export type BowlResult = 'ok' | 'golden' | 'full' | 'empty-pocket';
-/** Put a berry in the bowl; golden berries go first. */
+export type BowlResult = { kind: 'ok' | 'full' | 'empty-pocket'; food?: Food };
+/** Put the next food from the pocket in the bowl (golden first, then oldest). Its goal then leaves today's list. */
 export function fillBowl(s: Save): BowlResult {
-  if (s.bowlFull) return 'full';
-  if (s.pet.golden > 0) {
-    s.pet.golden -= 1;
-    s.bowlFull = true;
-    s.bowlGolden = true;
-    return 'golden';
-  }
-  if (s.pet.treats <= 0) return 'empty-pocket';
-  s.pet.treats -= 1;
+  if (s.bowlFull) return { kind: 'full' };
+  if (s.pocket.length === 0) return { kind: 'empty-pocket' };
+  const golden = s.pocket.findIndex((f) => f.golden);
+  const [food] = s.pocket.splice(golden >= 0 ? golden : 0, 1);
+  const entry = s.done[food.day]?.find((c) => c.id === food.id);
+  if (entry) entry.fed = true;
   s.bowlFull = true;
-  s.bowlGolden = false;
-  return 'ok';
+  s.bowlGolden = food.golden;
+  s.bowlTitle = food.title;
+  return { kind: 'ok', food };
 }
 
-/** The pet eats what is in the bowl. Returns true if it was a golden berry. */
-export function eat(s: Save): boolean {
+/** The pet eats what is in the bowl. */
+export function eat(s: Save): { golden: boolean; title: string } {
   const golden = s.bowlGolden;
+  const title = s.bowlTitle ?? 'Bär';
   s.bowlFull = false;
   s.bowlGolden = false;
+  s.bowlTitle = null;
   s.pet.hunger = golden ? 100 : clamp(s.pet.hunger + 30);
   s.pet.joy = clamp(s.pet.joy + (golden ? 20 : 4));
-  return golden;
+  return { golden, title };
+}
+
+/** Is this goal done today and already eaten? Then it is hidden from today's list. */
+export function fedToday(s: Save, id: string, now = Date.now()): boolean {
+  return !!todaysDone(s, now).find((c) => c.id === id)?.fed;
 }

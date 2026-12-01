@@ -27,8 +27,8 @@ Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `p
 
 ## Rules of the game (keep in sync with README)
 
-- Goal done → +1 berry, +10 XP (+5 if starving), +joy, +1 point in its category. Goals repeat daily; completions are stored per local date.
-- Daily bonus goal (`bonusFor`, id `bonus:<date>`): picked by a hash of the date from the suggestions; double XP and a golden berry instead of a regular one. Golden berries go in the bowl first and fill hunger to 100.
+- Goal done → +10 XP (+5 if starving), +joy, +1 category point, and a `Food` named after the goal goes in `save.pocket`. Filling the bowl takes golden food first, else the oldest, and marks that day's `Completion.fed`; fed goals are hidden from today's list. Undo only while the food is still in the pocket. Goals repeat daily; completions are stored per local date.
+- Daily bonus goal (`bonusFor`, id `bonus:<date>`): picked by a hash of the date from the suggestions; double XP and golden food. Golden food goes in the bowl first and fills hunger to 100.
 - Streak: +1 per day with any goal done (`bumpStreak`); hats unlock at 3/7/30 days (`HATS`) and stay unlocked. `currentStreak()` is 0 once a day is missed.
 - Level = floor(sqrt(xp/10)) + 1. Egg hatches on first goal, child at level 4, adult at level 8 with form = most-points category.
 - Hunger empties in 36 h, joy in 72 h (twice as fast while starving). Eggs don't decay.
