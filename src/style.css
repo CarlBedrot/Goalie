@@ -167,6 +167,18 @@ button {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+.del.armed {
+  width: auto;
+  padding: 0 8px;
+  border: 2px solid var(--c3);
+  background: var(--c3);
+  color: var(--c0);
+  font-size: 12px;
+}
+.danger.armed {
+  background: var(--c3);
+  color: var(--c0);
+}
 .del {
   flex: none;
   width: 32px;

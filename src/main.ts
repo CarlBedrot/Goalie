@@ -651,12 +651,13 @@ if (new URLSearchParams(location.search).has('debug')) {
         return !!(box || anim || queue.length || menuOpen);
       },
       get view() {
-        return { VW, VH, SCALE, ...camera() };
+        return { VW, VH, SCALE, SAFE_TOP, SAFE_BOTTOM, buttons, ...camera() };
       },
     },
   });
 }
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => void navigator.serviceWorker.register('./sw.js'));
+// Only the full PWA build links a manifest; the single-file build (scripts/build-single.mjs) has no service worker.
+if ('serviceWorker' in navigator && import.meta.env.PROD && document.querySelector('link[rel=manifest]')) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }

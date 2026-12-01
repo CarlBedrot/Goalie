@@ -34,16 +34,26 @@ export type MenuHost = {
 
 const root = document.getElementById('menu')!;
 let pickedCategory: Category = 'body';
+/** Two-tap confirmation (the first tap arms the button). Native confirm() is blocked in some embeds. */
+let armed: string | null = null;
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+let openedAt = 0;
 function show(html: string) {
+  if (root.hidden) openedAt = performance.now();
   root.innerHTML = html;
   root.hidden = false;
 }
 
+/** A tap that opens a menu ends with a click on whatever is now under the finger; don't let that close it. */
+function backdropTap(e: MouseEvent) {
+  return e.target === root && performance.now() - openedAt > 450;
+}
+
 function close(h: MenuHost) {
+  armed = null;
   root.hidden = true;
   root.innerHTML = '';
   root.onclick = null;
@@ -80,7 +90,7 @@ export function openGoals(h: MenuHost): void {
               return `<li class="goal${isDone ? ' done' : ''}">
                 <button class="check" data-act="toggle" data-id="${g.id}" aria-pressed="${isDone}" aria-label="${isDone ? 'Ångra' : 'Klar'}: ${esc(g.title)}">${isDone ? '✓' : ''}</button>
                 <span class="goal-text"><span class="title">${esc(g.title)}</span><span class="tag tag-${g.category}">${CATEGORIES[g.category].label}</span></span>
-                <button class="del" data-act="remove" data-id="${g.id}" aria-label="Ta bort ${esc(g.title)}">×</button>
+                <button class="del${armed === g.id ? ' armed' : ''}" data-act="remove" data-id="${g.id}" aria-label="${armed === g.id ? 'Tryck igen för att ta bort' : 'Ta bort'} ${esc(g.title)}">${armed === g.id ? 'Ta bort?' : '×'}</button>
               </li>`;
             })
             .join('')}
@@ -110,10 +120,11 @@ export function openGoals(h: MenuHost): void {
   root.onclick = (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (!el) {
-      if (e.target === root) close(h);
+      if (backdropTap(e)) close(h);
       return;
     }
     const id = el.dataset.id ?? '';
+    if (el.dataset.act !== 'remove') armed = null;
     switch (el.dataset.act) {
       case 'close':
         close(h);
@@ -128,11 +139,14 @@ export function openGoals(h: MenuHost): void {
         }
         break;
       }
-      case 'remove': {
-        const g = s.goals.find((x) => x.id === id);
-        if (g && confirm(`Ta bort "${g.title}"?`)) removeGoal(s, id);
-        break;
-      }
+      case 'remove':
+        if (armed === id) {
+          removeGoal(s, id);
+          armed = null;
+        } else armed = id;
+        h.persist();
+        render(titleInput()?.value ?? '');
+        return;
       case 'suggest':
         addGoal(s, el.dataset.title ?? '', pickedCategory);
         h.play('blip');
@@ -207,7 +221,9 @@ export function openStatus(h: MenuHost): void {
           ).join('')}
         </dl>
         <label class="toggle"><input type="checkbox" name="sound" ${s.sound ? 'checked' : ''} /> Ljud</label>
-        <button class="danger" data-act="reset">Börja om med ett nytt ägg</button>
+        <button class="danger${armed === 'reset' ? ' armed' : ''}" data-act="reset">${
+          armed === 'reset' ? 'Säker? Husdjuret försvinner, målen sparas. Tryck igen.' : 'Börja om med ett nytt ägg'
+        }</button>
       </section>`);
     const portrait = root.querySelector<HTMLCanvasElement>('.portrait');
     const g = portrait?.getContext('2d');
@@ -217,13 +233,19 @@ export function openStatus(h: MenuHost): void {
   root.onclick = (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (!el) {
-      if (e.target === root) close(h);
+      if (backdropTap(e)) close(h);
       return;
     }
     if (el.dataset.act === 'close') close(h);
-    if (el.dataset.act === 'reset' && confirm('Börja om? Ditt husdjur och alla framsteg försvinner. Dina mål sparas.')) {
-      h.reset();
-      close(h);
+    if (el.dataset.act === 'reset') {
+      if (armed === 'reset') {
+        armed = null;
+        h.reset();
+        close(h);
+      } else {
+        armed = 'reset';
+        render();
+      }
     }
   };
   root.onchange = (e) => {
