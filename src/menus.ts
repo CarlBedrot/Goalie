@@ -1,0 +1,245 @@
+// DOM menus that sit on top of the game: today's goals (START) and the pet status (SELECT).
+// Text input is much nicer in HTML than on the pixel screen, so these are regular elements.
+
+import { petSprite } from './art';
+import { toCanvas } from './gfx';
+import {
+  ADULT_LEVEL,
+  CATEGORIES,
+  CATEGORY_ORDER,
+  CHILD_LEVEL,
+  addGoal,
+  completeGoal,
+  levelOf,
+  lookName,
+  removeGoal,
+  todaysDone,
+  uncompleteGoal,
+  xpForLevel,
+  type Category,
+  type GameEvent,
+  type Save,
+} from './state';
+
+export type MenuHost = {
+  save: Save;
+  persist(): void;
+  /** Events from goals completed while the menu was open; the game plays them after it closes. */
+  queue(events: GameEvent[]): void;
+  play(name: 'goal' | 'blip' | 'close'): void;
+  setSound(on: boolean): void;
+  reset(): void;
+  onClose(): void;
+};
+
+const root = document.getElementById('menu')!;
+let pickedCategory: Category = 'body';
+
+const esc = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+function show(html: string) {
+  root.innerHTML = html;
+  root.hidden = false;
+}
+
+function close(h: MenuHost) {
+  root.hidden = true;
+  root.innerHTML = '';
+  root.onclick = null;
+  root.onsubmit = null;
+  root.onchange = null;
+  h.play('close');
+  h.onClose();
+}
+
+function meter(value: number, max = 100) {
+  const pct = Math.round((Math.max(0, Math.min(max, value)) / max) * 100);
+  return `<span class="meter"><span style="width:${pct}%"></span></span>`;
+}
+
+export function openGoals(h: MenuHost): void {
+  const s = h.save;
+
+  const render = (keepTitle = '') => {
+    const done = new Set(todaysDone(s).map((c) => c.id));
+    const have = new Set(s.goals.map((g) => g.title.toLowerCase()));
+    const suggestions = CATEGORIES[pickedCategory].suggestions.filter((t) => !have.has(t.toLowerCase()));
+    show(`
+      <section class="panel" role="dialog" aria-label="Dagens mål">
+        <header class="panel-head">
+          <h2>Dagens mål</h2>
+          <button class="x" data-act="close" aria-label="Stäng">✕</button>
+        </header>
+        <p class="meta">${done.size}/${s.goals.length} klara · svit ${s.streak.count} ${s.streak.count === 1 ? 'dag' : 'dagar'} · ${s.pet.treats} bär i fickan</p>
+        ${s.goals.length === 0 ? '<p class="empty">Inga mål än. Lägg till ett litet mål nedan.</p>' : ''}
+        <ul class="goals">
+          ${s.goals
+            .map((g) => {
+              const isDone = done.has(g.id);
+              return `<li class="goal${isDone ? ' done' : ''}">
+                <button class="check" data-act="toggle" data-id="${g.id}" aria-pressed="${isDone}" aria-label="${isDone ? 'Ångra' : 'Klar'}: ${esc(g.title)}">${isDone ? '✓' : ''}</button>
+                <span class="goal-text"><span class="title">${esc(g.title)}</span><span class="tag tag-${g.category}">${CATEGORIES[g.category].label}</span></span>
+                <button class="del" data-act="remove" data-id="${g.id}" aria-label="Ta bort ${esc(g.title)}">×</button>
+              </li>`;
+            })
+            .join('')}
+        </ul>
+        <form class="add" autocomplete="off">
+          <input name="title" maxlength="48" placeholder="Nytt mål, t.ex. ring mormor" value="${esc(keepTitle)}" enterkeyhint="done" />
+          <div class="cats" role="radiogroup" aria-label="Kategori">
+            ${CATEGORY_ORDER.map(
+              (c) => `<label class="cat tag-${c}"><input type="radio" name="cat" value="${c}" ${c === pickedCategory ? 'checked' : ''} /><span>${CATEGORIES[c].label}</span></label>`,
+            ).join('')}
+          </div>
+          <button type="submit" class="primary">Lägg till mål</button>
+        </form>
+        ${
+          suggestions.length
+            ? `<div class="suggest"><p>Förslag · ${CATEGORIES[pickedCategory].label}</p>${suggestions
+                .map((t) => `<button class="chip" data-act="suggest" data-title="${esc(t)}">+ ${esc(t)}</button>`)
+                .join('')}</div>`
+            : ''
+        }
+        <p class="hint">Varje klart mål ger ett bär och XP. Lägg bären i skålen i trädgården så äter ${esc(s.pet.name)}. Målen kommer tillbaka varje dag.</p>
+      </section>`);
+  };
+
+  const titleInput = () => root.querySelector<HTMLInputElement>('input[name=title]');
+
+  root.onclick = (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+    if (!el) {
+      if (e.target === root) close(h);
+      return;
+    }
+    const id = el.dataset.id ?? '';
+    switch (el.dataset.act) {
+      case 'close':
+        close(h);
+        return;
+      case 'toggle': {
+        if (todaysDone(s).some((c) => c.id === id)) {
+          uncompleteGoal(s, id);
+          h.play('blip');
+        } else {
+          h.queue(completeGoal(s, id));
+          h.play('goal');
+        }
+        break;
+      }
+      case 'remove': {
+        const g = s.goals.find((x) => x.id === id);
+        if (g && confirm(`Ta bort "${g.title}"?`)) removeGoal(s, id);
+        break;
+      }
+      case 'suggest':
+        addGoal(s, el.dataset.title ?? '', pickedCategory);
+        h.play('blip');
+        break;
+    }
+    h.persist();
+    render(titleInput()?.value ?? '');
+  };
+  root.onchange = (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.name === 'cat') {
+      pickedCategory = t.value as Category;
+      render(titleInput()?.value ?? '');
+    }
+  };
+  root.onsubmit = (e) => {
+    e.preventDefault();
+    const title = titleInput()?.value.trim() ?? '';
+    if (!title) return;
+    addGoal(s, title, pickedCategory);
+    h.persist();
+    h.play('blip');
+    render();
+  };
+
+  render();
+}
+
+export function openStatus(h: MenuHost): void {
+  const s = h.save;
+  const p = s.pet;
+
+  const render = () => {
+    const lvl = levelOf(p.xp);
+    const lo = xpForLevel(lvl);
+    const hi = xpForLevel(lvl + 1);
+    const totalPoints = CATEGORY_ORDER.reduce((n, c) => n + p.points[c], 0);
+    const next =
+      p.stage === 'egg'
+        ? 'Kläcks när du klarar ditt första mål.'
+        : p.stage === 'baby'
+          ? `Växer till Unge på nivå ${CHILD_LEVEL}.`
+          : p.stage === 'child'
+            ? `Utvecklas på nivå ${ADULT_LEVEL}. Formen beror på vilka mål du klarar mest.`
+            : `Fullvuxen ${lookName(p)}.`;
+    const days = p.bornAt ? Math.floor((Date.now() - p.bornAt) / 86_400_000) : 0;
+    show(`
+      <section class="panel" role="dialog" aria-label="Status">
+        <header class="panel-head">
+          <h2>Status</h2>
+          <button class="x" data-act="close" aria-label="Stäng">✕</button>
+        </header>
+        <div class="status-top">
+          <canvas class="portrait" width="16" height="16" aria-hidden="true"></canvas>
+          <div>
+            <label class="name">Namn <input name="petname" maxlength="10" value="${esc(p.name)}" /></label>
+            <p class="meta">${lookName(p)} · nivå ${lvl}${p.bornAt ? ` · ${days} ${days === 1 ? 'dag' : 'dagar'} gammal` : ''}</p>
+          </div>
+        </div>
+        <dl class="stats">
+          <dt>Mätt</dt><dd>${meter(p.hunger)}</dd>
+          <dt>Glad</dt><dd>${meter(p.joy)}</dd>
+          <dt>XP</dt><dd>${meter(p.xp - lo, hi - lo)} <small>${p.xp - lo}/${hi - lo}</small></dd>
+          <dt>Bär</dt><dd>${p.treats}</dd>
+          <dt>Svit</dt><dd>${s.streak.count} ${s.streak.count === 1 ? 'dag' : 'dagar'}</dd>
+        </dl>
+        <p class="hint">${next}</p>
+        <h3>Klarade mål per kategori</h3>
+        <dl class="stats">
+          ${CATEGORY_ORDER.map(
+            (c) => `<dt>${CATEGORIES[c].label}</dt><dd>${meter(p.points[c], Math.max(1, totalPoints))} <small>${p.points[c]}</small></dd>`,
+          ).join('')}
+        </dl>
+        <label class="toggle"><input type="checkbox" name="sound" ${s.sound ? 'checked' : ''} /> Ljud</label>
+        <button class="danger" data-act="reset">Börja om med ett nytt ägg</button>
+      </section>`);
+    const portrait = root.querySelector<HTMLCanvasElement>('.portrait');
+    const g = portrait?.getContext('2d');
+    if (g) g.drawImage(toCanvas(petSprite(p)), 0, 0);
+  };
+
+  root.onclick = (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+    if (!el) {
+      if (e.target === root) close(h);
+      return;
+    }
+    if (el.dataset.act === 'close') close(h);
+    if (el.dataset.act === 'reset' && confirm('Börja om? Ditt husdjur och alla framsteg försvinner. Dina mål sparas.')) {
+      h.reset();
+      close(h);
+    }
+  };
+  root.onchange = (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.name === 'petname') {
+      p.name = t.value.trim().slice(0, 10) || 'Goalie';
+      h.persist();
+      render();
+    }
+    if (t.name === 'sound') {
+      s.sound = t.checked;
+      h.setSound(s.sound);
+      h.persist();
+    }
+  };
+  root.onsubmit = (e) => e.preventDefault();
+
+  render();
+}

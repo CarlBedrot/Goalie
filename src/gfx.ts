@@ -1,0 +1,189 @@
+// Tiny 4-colour pixel renderer: sprites from strings, cached as canvases, and a 5x7 bitmap font.
+
+export const PALETTE = ['#e0f8d0', '#88c070', '#346856', '#081820'] as const;
+export const SCREEN_W = 160;
+export const SCREEN_H = 144;
+
+/** Pixel indices into PALETTE; -1 is transparent. */
+export type Sprite = { w: number; h: number; px: Int8Array };
+
+/** Build a sprite from rows of '0'-'3' (palette index); any other char is transparent. */
+export function sprite(name: string, rows: string[]): Sprite {
+  const h = rows.length;
+  const w = rows[0].length;
+  const px = new Int8Array(w * h).fill(-1);
+  rows.forEach((r, y) => {
+    if (r.length !== w) throw new Error(`sprite "${name}": row ${y} is ${r.length} wide, expected ${w}`);
+    for (let x = 0; x < w; x++) {
+      const c = r.charCodeAt(x) - 48;
+      if (c >= 0 && c <= 3) px[y * w + x] = c;
+    }
+  });
+  return { w, h, px };
+}
+
+/** Copy of `base` with patches drawn on top. In a patch, '.' keeps the pixel, ' ' clears it, '0'-'3' sets it. */
+export function patch(base: Sprite, ...patches: [x: number, y: number, rows: string[]][]): Sprite {
+  const px = base.px.slice();
+  for (const [ox, oy, rows] of patches) {
+    rows.forEach((r, y) => {
+      for (let x = 0; x < r.length; x++) {
+        const i = (oy + y) * base.w + ox + x;
+        const ch = r[x];
+        if (ch === ' ') px[i] = -1;
+        else if (ch >= '0' && ch <= '3') px[i] = Number(ch);
+      }
+    });
+  }
+  return { w: base.w, h: base.h, px };
+}
+
+/** Rotate every row left by n pixels (used to animate water). */
+export function shift(s: Sprite, n: number): Sprite {
+  const px = new Int8Array(s.px.length);
+  for (let y = 0; y < s.h; y++)
+    for (let x = 0; x < s.w; x++) px[y * s.w + x] = s.px[y * s.w + ((x + n) % s.w)];
+  return { w: s.w, h: s.h, px };
+}
+
+const cache = new WeakMap<Sprite, Map<string, HTMLCanvasElement>>();
+
+/** Render a sprite to a canvas once and reuse it. `mono` paints every opaque pixel in one palette colour. */
+export function toCanvas(s: Sprite, flip = false, mono = -1): HTMLCanvasElement {
+  let byKey = cache.get(s);
+  if (!byKey) cache.set(s, (byKey = new Map()));
+  const key = `${flip ? 1 : 0}:${mono}`;
+  const hit = byKey.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = s.w;
+  c.height = s.h;
+  const g = c.getContext('2d')!;
+  for (let y = 0; y < s.h; y++) {
+    for (let x = 0; x < s.w; x++) {
+      const v = s.px[y * s.w + (flip ? s.w - 1 - x : x)];
+      if (v < 0) continue;
+      g.fillStyle = PALETTE[mono >= 0 ? mono : v];
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  byKey.set(key, c);
+  return c;
+}
+
+export function draw(ctx: CanvasRenderingContext2D, s: Sprite, x: number, y: number, flip = false, mono = -1): void {
+  ctx.drawImage(toCanvas(s, flip, mono), Math.round(x), Math.round(y));
+}
+
+export function rect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: number): void {
+  ctx.fillStyle = PALETTE[color];
+  ctx.fillRect(x, y, w, h);
+}
+
+// ---------- 5x7 bitmap font (uppercase; lowercase is upper-cased) ----------
+
+const GLYPHS: Record<string, string> = {
+  A: '.###. #...# #...# ##### #...# #...# #...#',
+  B: '####. #...# #...# ####. #...# #...# ####.',
+  C: '.###. #...# #.... #.... #.... #...# .###.',
+  D: '####. #...# #...# #...# #...# #...# ####.',
+  E: '##### #.... #.... ####. #.... #.... #####',
+  F: '##### #.... #.... ####. #.... #.... #....',
+  G: '.###. #...# #.... #.### #...# #...# .####',
+  H: '#...# #...# #...# ##### #...# #...# #...#',
+  I: '.###. ..#.. ..#.. ..#.. ..#.. ..#.. .###.',
+  J: '..### ...#. ...#. ...#. ...#. #..#. .##..',
+  K: '#...# #..#. #.#.. ##... #.#.. #..#. #...#',
+  L: '#.... #.... #.... #.... #.... #.... #####',
+  M: '#...# ##.## #.#.# #.#.# #...# #...# #...#',
+  N: '#...# #...# ##..# #.#.# #..## #...# #...#',
+  O: '.###. #...# #...# #...# #...# #...# .###.',
+  P: '####. #...# #...# ####. #.... #.... #....',
+  Q: '.###. #...# #...# #...# #.#.# #..#. .##.#',
+  R: '####. #...# #...# ####. #.#.. #..#. #...#',
+  S: '.#### #.... #.... .###. ....# ....# ####.',
+  T: '##### ..#.. ..#.. ..#.. ..#.. ..#.. ..#..',
+  U: '#...# #...# #...# #...# #...# #...# .###.',
+  V: '#...# #...# #...# #...# #...# .#.#. ..#..',
+  W: '#...# #...# #...# #.#.# #.#.# #.#.# .#.#.',
+  X: '#...# #...# .#.#. ..#.. .#.#. #...# #...#',
+  Y: '#...# #...# .#.#. ..#.. ..#.. ..#.. ..#..',
+  Z: '##### ....# ...#. ..#.. .#... #.... #####',
+  Å: '..#.. ..... .###. #...# ##### #...# #...#',
+  Ä: '.#.#. ..... .###. #...# ##### #...# #...#',
+  Ö: '.#.#. ..... .###. #...# #...# #...# .###.',
+  Ü: '.#.#. ..... #...# #...# #...# #...# .###.',
+  É: '...#. ..#.. ##### #.... ####. #.... #####',
+  '0': '.###. #...# #..## #.#.# ##..# #...# .###.',
+  '1': '..#.. .##.. ..#.. ..#.. ..#.. ..#.. .###.',
+  '2': '.###. #...# ....# ...#. ..#.. .#... #####',
+  '3': '####. ....# ....# .###. ....# ....# ####.',
+  '4': '...#. ..##. .#.#. #..#. ##### ...#. ...#.',
+  '5': '##### #.... ####. ....# ....# #...# .###.',
+  '6': '.###. #.... #.... ####. #...# #...# .###.',
+  '7': '##### ....# ...#. ..#.. .#... .#... .#...',
+  '8': '.###. #...# #...# .###. #...# #...# .###.',
+  '9': '.###. #...# #...# .#### ....# ....# .###.',
+  '.': '..... ..... ..... ..... ..... .##.. .##..',
+  ',': '..... ..... ..... ..... .##.. ..#.. .#...',
+  '!': '..#.. ..#.. ..#.. ..#.. ..#.. ..... ..#..',
+  '?': '.###. #...# ....# ...#. ..#.. ..... ..#..',
+  ':': '..... .##.. .##.. ..... .##.. .##.. .....',
+  ';': '..... .##.. .##.. ..... .##.. ..#.. .#...',
+  '-': '..... ..... ..... .###. ..... ..... .....',
+  '+': '..... ..#.. ..#.. ##### ..#.. ..#.. .....',
+  '/': '....# ...#. ...#. ..#.. .#... .#... #....',
+  "'": '..#.. ..#.. .#... ..... ..... ..... .....',
+  '"': '.#.#. .#.#. ..... ..... ..... ..... .....',
+  '(': '...#. ..#.. .#... .#... .#... ..#.. ...#.',
+  ')': '.#... ..#.. ...#. ...#. ...#. ..#.. .#...',
+  '%': '##..# ##.#. ...#. ..#.. .#... .#.## #..##',
+  '*': '..... .#.#. ##### ##### .###. ..#.. .....', // heart
+  ' ': '..... ..... ..... ..... ..... ..... .....',
+};
+const ALIASES: Record<string, string> = { '”': '"', '“': '"', '’': "'", '‘': "'", '–': '-', '—': '-', '·': '-', '…': '.' };
+
+export const CHAR_W = 6;
+export const LINE_H = 11;
+
+const glyphCache = new Map<string, HTMLCanvasElement>();
+function glyph(ch: string, color: number): HTMLCanvasElement {
+  const key = ch + color;
+  const hit = glyphCache.get(key);
+  if (hit) return hit;
+  const rows = (GLYPHS[ch] ?? GLYPHS['?']).split(' ');
+  const c = document.createElement('canvas');
+  c.width = 5;
+  c.height = 7;
+  const g = c.getContext('2d')!;
+  g.fillStyle = PALETTE[color];
+  rows.forEach((r, y) => [...r].forEach((p, x) => p === '#' && g.fillRect(x, y, 1, 1)));
+  glyphCache.set(key, c);
+  return c;
+}
+
+export function normalizeText(text: string): string {
+  return [...text.toUpperCase()].map((ch) => ALIASES[ch] ?? ch).join('');
+}
+
+export function drawText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color = 3): void {
+  [...normalizeText(text)].forEach((ch, i) => ctx.drawImage(glyph(ch, color), x + i * CHAR_W, y));
+}
+
+/** Word-wrap to lines of at most maxChars, breaking long words if needed. */
+export function wrap(text: string, maxChars: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (let word of normalizeText(text).split(/\s+/).filter(Boolean)) {
+    while (word.length > maxChars) {
+      if (line) lines.push(line), (line = '');
+      lines.push(word.slice(0, maxChars));
+      word = word.slice(maxChars);
+    }
+    if (!line) line = word;
+    else if (line.length + 1 + word.length <= maxChars) line += ' ' + word;
+    else lines.push(line), (line = word);
+  }
+  if (line) lines.push(line);
+  return lines;
+}
