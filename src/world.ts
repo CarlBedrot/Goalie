@@ -5,7 +5,7 @@ import { draw } from './gfx';
 
 export const TILE = 16;
 
-export type ZoneId = 'garden' | 'desert';
+export type ZoneId = 'garden' | 'desert' | 'frost';
 type Zone = { map: string[]; base: string; walk: string; edge: string };
 
 const ZONES: Record<ZoneId, Zone> = {
@@ -37,13 +37,13 @@ const ZONES: Record<ZoneId, Zone> = {
     ],
   },
   // : sand  ~ rippled sand  _ packed trail  ^ cliff  c cactus  o boulder  p palm  w water  x bones  T ruin pillar
-  // G exit west to the garden
+  // G exit west to the garden  F exit north to the frost cave
   desert: {
     base: ':',
-    walk: ':~_G',
+    walk: ':~_GF',
     edge: '^',
     map: [
-      '^^^^^^^^^^^^^^^^^^^^^^^^',
+      '^^^^^^^^^^^F^^^^^^^^^^^^',
       '^::~::c::::::~:::::o:::^',
       '^:::::::::o::::::c:::::^',
       '^::c:::~:::::::::::::~:^',
@@ -65,6 +65,33 @@ const ZONES: Record<ZoneId, Zone> = {
       '^^^^^^^^^^^^^^^^^^^^^^^^',
     ],
   },
+  // - snow  i ice floor  I ice block  V cave rock  y snowy pine  q frozen pond  k crystal  m snowman
+  // H exit south to the desert
+  frost: {
+    base: '-',
+    walk: '-iH',
+    edge: 'V',
+    map: [
+      'VVVVVVVVVVVVVVVVVVVVVV',
+      'V---y----kk-----y----V',
+      'V-y----I-----------m-V',
+      'V----iiiii----y------V',
+      'V--y-iqqqi------k----V',
+      'V----iqqqi--I--------V',
+      'V----iiiii-------y---V',
+      'V-------------I------V',
+      'V--k----y------------V',
+      'V----------iiiii---y-V',
+      'V-y--I-----iiiii-----V',
+      'V----------------k---V',
+      'V---m----y-----------V',
+      'V------------I----y--V',
+      'V-y---k--------------V',
+      'V----------------y---V',
+      'V--------------------V',
+      'VVVVVVVVVVHVVVVVVVVVVV',
+    ],
+  },
 };
 for (const [id, z] of Object.entries(ZONES))
   z.map.forEach((row, y) => {
@@ -75,6 +102,22 @@ let zone: ZoneId = 'garden';
 export const currentZone = (): ZoneId => zone;
 export function setZone(id: ZoneId): void {
   zone = id;
+}
+
+/** Exit tiles: which world they lead to, and the direction pointing into the world they're in. */
+export const EXITS: Record<string, { zone: ZoneId; to: ZoneId; inward: [number, number] }> = {
+  E: { zone: 'garden', to: 'desert', inward: [-1, 0] },
+  G: { zone: 'desert', to: 'garden', inward: [1, 0] },
+  F: { zone: 'desert', to: 'frost', inward: [0, 1] },
+  H: { zone: 'frost', to: 'desert', inward: [0, -1] },
+};
+
+/** Where to stand (and where the pet stands) when arriving in `to` from `from`: just inside the exit back. */
+export function arrival(to: ZoneId, from: ZoneId): { player: [number, number]; pet: [number, number]; dir: Dir } {
+  const [ch, exit] = Object.entries(EXITS).find(([, e]) => e.zone === to && e.to === from) ?? Object.entries(EXITS).find(([, e]) => e.zone === to)!;
+  const { x, y } = find(ch, to);
+  const [dx, dy] = exit.inward;
+  return { player: [x + dx * 2, y + dy * 2], pet: [x + dx, y + dy], dir: dirTo(dx, dy) };
 }
 
 /** Size of the current zone in tiles. */

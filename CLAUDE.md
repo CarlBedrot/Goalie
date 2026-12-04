@@ -16,8 +16,8 @@ Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `p
 
 - `src/state.ts` – save format, goals, XP/levels, hunger/joy decay over real time, evolution rules. Mostly pure functions.
 - `src/main.ts` – game loop: input/taps → update (player, tap-to-move, pet AI, text box, evolution animation) → render. Event queue for messages.
-- `src/world.ts` – zones (`garden`, `desert`) as string maps with their own legend/walkable set, the current zone, collision, tile movement (`Mover`), BFS path finding, cached backgrounds.
-- `src/battle.ts` – quiz-duel overlay; `src/questions.ts` – the system-design questions (first answer is the correct one, shuffled on display).
+- `src/world.ts` – zones (`garden`, `desert`, `frost`) as string maps; `EXITS` maps exit tiles to worlds and `arrival()` places you just inside the way back; tile chars are global (one `TILE_ART` table), so a new world needs unused chars; with their own legend/walkable set, the current zone, collision, tile movement (`Mover`), BFS path finding, cached backgrounds.
+- `src/battle.ts` – battle scene (pixel arena canvas + DOM message box); `src/questions.ts` – questions per topic (`QUESTIONS` design, `DATA_QUESTIONS` databases/cache; first answer is the correct one, shuffled on display). `WORLD` in main.ts gives each world its battle backdrop, song and topic.
 - `src/art.ts` – all pixel art as strings; each character maps to a colour through the sprite's palette, unknown characters are transparent. Placeholder art, meant to be replaced.
 - `src/gfx.ts` – sprite parsing/patching/caching and the 5x7 bitmap font.
 - `src/menus.ts` – goals (START) and status (SELECT) overlays.
@@ -31,8 +31,8 @@ Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `p
 - Goal done → +10 XP (+5 if starving), +joy, +1 category point, and a `Food` named after the goal goes in `save.pocket`. Filling the bowl takes golden food first, else the oldest, and marks that day's `Completion.fed`; fed goals are hidden from today's list. Undo only while the food is still in the pocket. Goals repeat daily; completions are stored per local date.
 - Daily bonus goal (`bonusFor`, id `bonus:<date>`): picked by a hash of the date from the suggestions; double XP and golden food. Golden food goes in the bowl first and fills hunger to 100.
 - Streak: +1 per day with any goal done (`bumpStreak`); hats unlock at 3/7/30 days (`HATS`) and stay unlocked. `currentStreak()` is 0 once a day is missed.
-- Zones: stepping on `E` (garden east edge) enters the desert, `G` goes back (`startTravel` fades out, `enterZone` swaps and shows the world's name, `ZONE_NAMES` in main.ts). Eggs can't leave. In the desert the pet follows the player and never sleeps; bowl, snow and pet wandering are garden-only.
-- Battles: tap a monster (`monsters` in main.ts; hearts 2/3/4). Right answer = monster loses a heart, wrong = pet loses one (pet hearts 3/4/5 by stage). Starting a battle costs 8 hunger and a starving pet refuses, so battles depend on real goals. Reward (`battleReward`): 1 XP per right answer, +3 for a win, `save.know` points/wins/mastered ids. Unmastered questions are asked first. Defeated monsters return after 90 s.
+- Zones: garden `E` ↔ desert `G`, desert `F` (north) ↔ frost `H` (south). Stepping on an exit (`startTravel` fades out, `enterZone` swaps and shows the world's name, `ZONE_NAMES` in main.ts). Eggs can't leave. In the desert the pet follows the player and never sleeps; bowl, snow and pet wandering are garden-only.
+- Battles: tap a monster (`monsters` in main.ts, each bound to a world; desert hearts 2/3/4, frost 3/4/5). Right answer = monster loses a heart, wrong = pet loses one (pet hearts 3/4/5 by stage). Starting a battle costs 8 hunger and a starving pet refuses, so battles depend on real goals. Reward (`battleReward`): 1 XP per right answer, +3 for a win, `save.know` points/wins/mastered ids. Unmastered questions are asked first. Defeated monsters return after 90 s.
 - Level = floor(sqrt(xp/10)) + 1. Egg hatches on first goal, child at level 4, adult at level 8 with form = most-points category.
 - Hunger empties in 36 h, joy in 72 h (twice as fast while starving). Eggs don't decay.
 - Night is 21:00–07:00 local time (`isNight`): world dims, pet sleeps unless the bowl is full. Snow Dec–Feb (`isWinter`).

@@ -76,6 +76,7 @@ export type Save = {
   /** Learning from desert battles: points = questions answered right, mastered = ids answered right at least once. */
   know: { points: number; wins: number; mastered: string[] };
   seenDesert: boolean;
+  seenFrost: boolean;
 };
 
 // ---------- streak rewards ----------
@@ -152,6 +153,7 @@ export function freshSave(now = Date.now()): Save {
     bestStreak: 0,
     know: { points: 0, wins: 0, mastered: [] },
     seenDesert: false,
+    seenFrost: false,
   };
 }
 

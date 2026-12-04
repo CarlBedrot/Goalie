@@ -1,10 +1,10 @@
 import './style.css';
 import { BOWL, EMOTE, HAT_ART, HEAD_TOP, ICON, MONSTER_ART, TRAINER, WATER_FRAMES, petSprite, type EmoteName, type MonsterKind } from './art';
-import { openBattle } from './battle';
+import { openBattle, type BattleScene } from './battle';
 import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, toCanvas, wrap } from './gfx';
 import { Input } from './input';
 import { openGoals, openStatus, type MenuHost } from './menus';
-import { QUESTIONS } from './questions';
+import { ALL_QUESTIONS, poolFor, type Topic } from './questions';
 import { currentSong, playMusic, setSong, stopMusic, type SongId } from './music';
 import { resumeAudio, setSound, sfx, suspendAudio, unlockAudio } from './sfx';
 import {
@@ -29,7 +29,7 @@ import {
   type GameEvent,
   type Look,
 } from './state';
-import { GARDEN_H, GARDEN_W, Mover, TILE, background, currentZone, dirTo, find, mapSize, setZone, stepToward, tileAt, walkable, type ZoneId } from './world';
+import { EXITS, GARDEN_H, GARDEN_W, Mover, TILE, arrival, background, currentZone, dirTo, find, mapSize, setZone, stepToward, tileAt, walkable, type ZoneId } from './world';
 
 // ---------- setup ----------
 
@@ -50,7 +50,6 @@ input.onGesture = onGesture;
 
 const bowl = find('B', 'garden');
 const gardenExit = find('E', 'garden');
-const desertExit = find('G', 'desert');
 const player = new Mover(8, 4);
 const pet = new Mover(5, 5);
 const inGarden = () => currentZone() === 'garden';
@@ -59,27 +58,41 @@ const inGarden = () => currentZone() === 'garden';
 const MAP_PX_W = GARDEN_W * TILE;
 const MAP_PX_H = GARDEN_H * TILE;
 
-// ---------- monsters of the desert ----------
+// ---------- worlds and their monsters ----------
 
-type Monster = { kind: MonsterKind; m: Mover; home: [number, number]; deadUntil: number; wait: number };
+/** Per world: battle backdrop, song and question topic. */
+const WORLD: Record<ZoneId, { scene: BattleScene; song: SongId; topic: Topic }> = {
+  garden: { scene: { sky: ['#bfe4f8', '#e8f6ff'], ground: '#9cdcaa', pad: '#7cc896', padEdge: '#4ea04a' }, song: 'garden', topic: 'design' },
+  desert: { scene: { sky: ['#f8d8a0', '#fff4d8'], ground: '#f0dca0', pad: '#e0c080', padEdge: '#b8945a' }, song: 'desert', topic: 'design' },
+  frost: { scene: { sky: ['#9cc8f0', '#e8f4ff'], ground: '#eef4fb', pad: '#d0e0f0', padEdge: '#90a8c8' }, song: 'frost', topic: 'data' },
+};
+
+type Monster = { kind: MonsterKind; zone: ZoneId; m: Mover; home: [number, number]; deadUntil: number; wait: number };
 const MONSTER_INFO: Record<MonsterKind, { name: string; hearts: number; level: number }> = {
   slurk: { name: 'Sandslurk', hearts: 2, level: 3 },
   taggis: { name: 'Taggis', hearts: 3, level: 5 },
   skorpis: { name: 'Skorpis', hearts: 4, level: 8 },
+  frostis: { name: 'Frostis', hearts: 3, level: 10 },
+  pingla: { name: 'Pingla', hearts: 4, level: 12 },
+  istroll: { name: 'Istroll', hearts: 5, level: 15 },
 };
-const DESERT_SCENE = { sky: ['#f8d8a0', '#fff4d8'] as [string, string], ground: '#f0dca0', pad: '#e0c080', padEdge: '#b8945a' };
 const RESPAWN_MS = 90_000;
 const monsters: Monster[] = (
   [
-    ['slurk', 9, 5],
-    ['slurk', 4, 14],
-    ['taggis', 18, 9],
-    ['skorpis', 14, 6],
-  ] as [MonsterKind, number, number][]
-).map(([kind, x, y]) => ({ kind, m: new Mover(x, y), home: [x, y], deadUntil: 0, wait: 1 + Math.random() * 3 }));
+    ['slurk', 'desert', 9, 5],
+    ['slurk', 'desert', 4, 14],
+    ['taggis', 'desert', 18, 9],
+    ['skorpis', 'desert', 14, 6],
+    ['frostis', 'frost', 6, 8],
+    ['frostis', 'frost', 16, 4],
+    ['pingla', 'frost', 13, 11],
+    ['istroll', 'frost', 10, 2],
+  ] as [MonsterKind, ZoneId, number, number][]
+).map(([kind, zone, x, y]) => ({ kind, zone, m: new Mover(x, y), home: [x, y], deadUntil: 0, wait: 1 + Math.random() * 3 }));
 const alive = (mo: Monster) => performance.now() >= mo.deadUntil;
-const monsterAt = (x: number, y: number) =>
-  inGarden() ? undefined : monsters.find((mo) => alive(mo) && mo.m.tx === x && mo.m.ty === y);
+/** Living monsters in the world the player is in. */
+const here = () => monsters.filter((mo) => mo.zone === currentZone() && alive(mo));
+const monsterAt = (x: number, y: number) => here().find((mo) => mo.m.tx === x && mo.m.ty === y);
 const EVOLVE_SECONDS = 3.2;
 const HUD_H = 11;
 const SAY_LINES = 3;
@@ -273,7 +286,7 @@ function openMenu(which: 'goals' | 'status') {
 
 // ---------- zones ----------
 
-const ZONE_NAMES: Record<ZoneId, string> = { garden: 'Hemträdgården', desert: 'Solsandsöknen' };
+const ZONE_NAMES: Record<ZoneId, string> = { garden: 'Hemträdgården', desert: 'Solsandsöknen', frost: 'Frostgrottan' };
 const FADE = 0.35;
 /** A world change in progress: fade out, swap, fade in. */
 let travel: { to: ZoneId; t: number; swapped: boolean } | null = null;
@@ -283,7 +296,7 @@ let banner: { text: string; t: number } | null = null;
 /** Walk off the edge of a world: fade to black, change world, fade back in. */
 function startTravel(id: ZoneId) {
   target = null;
-  if (id === 'desert' && save.pet.stage === 'egg') {
+  if (inGarden() && save.pet.stage === 'egg') {
     player.place(gardenExit.x - 1, gardenExit.y);
     player.dir = 'left';
     return say('Öknen är farlig på egen hand. Kläck ägget först, så kan ditt husdjur följa med!');
@@ -306,15 +319,23 @@ function updateTravel(dt: number) {
 
 function enterZone(id: ZoneId) {
   target = null;
-  if (id === 'desert' && save.pet.stage === 'egg') return startTravel(id);
+  if (id !== 'garden' && save.pet.stage === 'egg') return startTravel(id);
+  const from = currentZone();
   setZone(id);
   setSong(zoneSong());
   banner = { text: ZONE_NAMES[id], t: 0 };
+  const a = arrival(id, from === id ? 'garden' : from);
+  player.place(...a.player);
+  pet.place(...a.pet);
+  player.dir = pet.dir = a.dir;
+  for (const mo of here()) mo.m.place(...mo.home);
+  if (id === 'frost' && !save.seenFrost) {
+    save.seenFrost = true;
+    save_();
+    say('Brr! Frostgrottan. Här bor monster som kan allt om databaser och cache.');
+    say('Monstren här är starkare. Se till att ' + name() + ' är mätt innan ni slåss!');
+  }
   if (id === 'desert') {
-    player.place(desertExit.x + 2, desertExit.y);
-    pet.place(desertExit.x + 1, desertExit.y);
-    player.dir = pet.dir = 'right';
-    for (const mo of monsters) if (alive(mo)) mo.m.place(...mo.home);
     if (!save.seenDesert) {
       save.seenDesert = true;
       save_();
@@ -322,16 +343,12 @@ function enterZone(id: ZoneId) {
       say('Tryck på ett monster för att utmana det. Du slåss med kunskap: svara rätt på frågor om systemdesign så anfaller ' + name() + '.');
       say('Varje strid gör ' + name() + ' lite hungrigare, så glöm inte dina mål!');
     }
-  } else {
-    player.place(gardenExit.x - 2, gardenExit.y);
-    pet.place(gardenExit.x - 1, gardenExit.y);
-    player.dir = pet.dir = 'left';
   }
 }
 
 // ---------- battles ----------
 
-const zoneSong = (): SongId => (inGarden() ? 'garden' : 'desert');
+const zoneSong = (): SongId => WORLD[currentZone()].song;
 
 function challenge(mo: Monster) {
   const info = MONSTER_INFO[mo.kind];
@@ -355,8 +372,8 @@ function challenge(mo: Monster) {
         petHearts: petHearts(save.pet),
         petLayers: [[petSprite(look), 0, 0], ...(save.hat ? [[HAT_ART[save.hat], 3, HEAD_TOP[look.stage] - 4] as [typeof HAT_ART.cap, number, number]] : [])],
         foe: { name: info.name, level: info.level, sprite: MONSTER_ART[mo.kind], hearts: info.hearts },
-        scene: DESERT_SCENE,
-        pool: QUESTIONS,
+        scene: WORLD[currentZone()].scene,
+        pool: poolFor(WORLD[currentZone()].topic),
         mastered: save.know.mastered,
         play: (n) => sfx[n](),
         onDone: ({ won, fled, correct }) => {
@@ -392,6 +409,18 @@ function interactAt(x: number, y: number) {
       return say('En uråldrig pelare. Någon har ristat in: "Cacha klokt."');
     case '^':
       return say('Klippväggen är för brant att klättra på.');
+    case 'V':
+      return say('Kall, mörk grottvägg.');
+    case 'I':
+      return say('Ett isblock. Du ser din spegelbild i det.');
+    case 'k':
+      return say('En glittrande iskristall. Den surrar svagt, som en server i ett kallt rum.');
+    case 'm':
+      return say('En snögubbe! Någon har gett den en morotsnäsa.');
+    case 'y':
+      return say('En snötyngd gran.');
+    case 'q':
+      return say('Den frusna sjön håller inte för att gå på.');
     case 'B': {
       const r = fillBowl(save);
       if (r.kind === 'ok' && r.food) {
@@ -469,7 +498,7 @@ function aimAt(gx: number, gy: number, fromDrag: boolean) {
   const wx = gx + cx;
   const wy = gy + cy;
   if (!fromDrag) {
-    const mo = inGarden() ? undefined : monsters.find((m) => alive(m) && hits(m.m, wx, wy));
+    const mo = here().find((m) => hits(m.m, wx, wy));
     if (mo) return void (target = { kind: 'monster', mo });
     if (hits(pet, wx, wy)) return void (target = { kind: 'pet' });
   }
@@ -519,7 +548,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 const blockedByPet = (x: number, y: number) => (inGarden() && x === pet.tx && y === pet.ty) || !!monsterAt(x, y);
 /** For the pet and monsters: not onto the player, another creature, or a zone exit. */
 const blockedByPlayer = (x: number, y: number) =>
-  (x === player.tx && y === player.ty) || 'EG'.includes(tileAt(x, y)) || !!monsterAt(x, y);
+  (x === player.tx && y === player.ty) || 'EGFH'.includes(tileAt(x, y)) || !!monsterAt(x, y);
 const adjacent = (ax: number, ay: number, bx: number, by: number) => Math.abs(ax - bx) + Math.abs(ay - by) === 1;
 
 /** One step of tap-to-move. Called whenever the player is standing still. */
@@ -563,8 +592,7 @@ function followPlayer(dt: number) {
 function updateMonsters(dt: number) {
   if (inGarden()) return;
   const blocked = (x: number, y: number) => blockedByPlayer(x, y) || (x === pet.tx && y === pet.ty);
-  for (const mo of monsters) {
-    if (!alive(mo)) continue;
+  for (const mo of here()) {
     if (mo.deadUntil) {
       mo.deadUntil = 0; // back after a defeat
       mo.m.place(...mo.home);
@@ -690,9 +718,8 @@ function update(dt: number) {
   }
   player.update(dt, input.isHeld('b') ? 8 : 5);
   if (!player.moving) {
-    const here = tileAt(player.tx, player.ty);
-    if (here === 'E') startTravel('desert');
-    else if (here === 'G') startTravel('garden');
+    const exit = EXITS[tileAt(player.tx, player.ty)];
+    if (exit) startTravel(exit.to);
   }
   updatePet(dt);
   updateMonsters(dt);
@@ -745,8 +772,7 @@ function drawWorld(time: number) {
   const eggWobble = look.stage === 'egg' && Math.floor(time / 1800) % 3 === 0 ? (Math.floor(time / 150) % 2 ? 1 : -1) : 0;
   const walking = player.moving ? Math.floor(time / 130) % 2 : 0;
 
-  for (const mo of monsters) {
-    if (inGarden() || !alive(mo)) continue;
+  for (const mo of here()) {
     const bob = mo.m.moving ? Math.floor(time / 140) % 2 : Math.floor((time + mo.home[0] * 97) / 600) % 2;
     draw(ctx, MONSTER_ART[mo.kind], mo.m.x - cx, mo.m.y - cy + bob, mo.m.dir === 'right');
   }
@@ -949,7 +975,7 @@ if (new URLSearchParams(location.search).has('debug')) {
       get song() {
         return currentSong();
       },
-      questions: QUESTIONS,
+      questions: ALL_QUESTIONS,
       get zone() {
         return currentZone();
       },

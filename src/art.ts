@@ -31,6 +31,17 @@ const P: Record<string, Pal> = {
   drop: { '0': '#c8e8ff', '3': '#3060a0' },
   ink: { '3': INK },
   white: { '0': '#ffffff' },
+  snow: { '0': '#eef4fb', '1': '#c8d8ec', '2': '#ffffff', a: '#6a88b8' },
+  icefloor: { '0': '#cfe6f8', '1': '#ffffff', '2': '#a8cce8' },
+  iceblock: { '1': '#d8ecfc', '2': '#9cc4e8', '3': '#4a6a98' },
+  caverock: { '1': '#8a94b0', '2': '#5a6480', '3': '#2a3048' },
+  pine: { '0': '#eef4fb', '1': '#3f7a5a', '2': '#f4f8ff', '3': '#1e3a32', b: '#7a5a3a' },
+  frozen: { '1': '#ffffff', '2': '#9ccbf0' },
+  crystal: { '0': '#ffffff', '1': '#a8e0ff', '2': '#5aa0e0', '3': '#2a4a80' },
+  snowman: { '0': '#ffffff', '1': '#c8d8ec', '2': '#3a3a48', '3': '#283040', e: '#283040', o: '#f08a30', r: '#d83850' },
+  frostis: { '0': '#ffffff', '1': '#bfe6ff', '2': '#5a9ad8', '3': '#2a4a80', e: '#1a2a48' },
+  pingla: { '0': '#ffffff', '2': '#3a4a6a', '3': '#1a2438', e: '#1a2438', y: '#f0a830' },
+  istroll: { '0': '#ffffff', '1': '#f4f8ff', '2': '#8aa8d0', '3': '#3a5078', e: '#1a2438' },
   sand: { '0': '#f2dea4', '1': '#dfc27e', '2': '#fff2c8' },
   trail: { '0': '#dcc088', '1': '#b89458', '2': '#ecd4a0', a: '#8a6a3a' },
   cliff: { '1': '#d8a468', '2': '#b07840', '3': '#6a4424' },
@@ -91,7 +102,7 @@ const flowers = sprite('flowers', [
   '0000000000000000',
 ], P.flowers);
 
-const tree = sprite('tree', [
+const TREE_ROWS = [
   '0000033333300000',
   '0003311111133000',
   '0031111121111300',
@@ -108,7 +119,8 @@ const tree = sprite('tree', [
   '0000003223000000',
   '0000033223300000',
   '0000000000000000',
-], P.tree);
+];
+const tree = sprite('tree', TREE_ROWS, P.tree);
 const treeWithTrunk = patch(tree, [6, 12, ['3bb3', '3bb3']], [5, 14, ['.3bb3.']]);
 
 const bush = sprite('bush', [
@@ -149,7 +161,7 @@ const path = sprite('path', [
   '1111111111111111',
 ], P.path);
 
-const water = sprite('water', [
+const WATER_ROWS = [
   '2222222222222222',
   '2222222222222222',
   '2211122222222222',
@@ -166,7 +178,8 @@ const water = sprite('water', [
   '1221222222221222',
   '2222222222222222',
   '2222222222222222',
-], P.water);
+];
+const water = sprite('water', WATER_ROWS, P.water);
 
 const roof = sprite('roof', [
   '3333333333333333',
@@ -322,7 +335,7 @@ const trail = sprite('trail', SAND_ROWS, P.trail);
 const exitWest = patch(trail, [5, 5, ['..a', '.aa', 'aaa', '.aa', '..a']]);
 const exitEast = patch(path, [8, 5, ['a..', 'aa.', 'aaa', 'aa.', 'a..']]);
 
-const cliff = sprite('cliff', [
+const CLIFF_ROWS = [
   '3333333333333333',
   '3222222232222223',
   '3211111232111123',
@@ -339,7 +352,8 @@ const cliff = sprite('cliff', [
   '3211111232111123',
   '3222222232222223',
   '3333333333333333',
-], P.cliff);
+];
+const cliff = sprite('cliff', CLIFF_ROWS, P.cliff);
 
 const cactus = sprite('cactus', [
   '................',
@@ -438,7 +452,7 @@ const pillar = sprite('pillar', [
 
 // ---------------- Monsters of the desert (original designs) ----------------
 
-export type MonsterKind = 'slurk' | 'taggis' | 'skorpis';
+export type MonsterKind = 'slurk' | 'taggis' | 'skorpis' | 'frostis' | 'pingla' | 'istroll';
 export const MONSTER_ART: Record<MonsterKind, Sprite> = {
   // Sandslurk: a blob of living sand.
   slurk: sprite('slurk', [
@@ -497,7 +511,128 @@ export const MONSTER_ART: Record<MonsterKind, Sprite> = {
     '..3.311111113.3.',
     '.3...3333333...3',
   ], P.skorpis),
+  // Frostis: a little ice spirit.
+  frostis: sprite('frostis', [
+  '................',
+  '......3333......',
+  '....33111133....',
+  '...3111111113...',
+  '..311111111113..',
+  '..31e0111e0113..',
+  '..31ee111ee113..',
+  '..311111111113..',
+  '..311122221113..',
+  '..311112211113..',
+  '..311111111113..',
+  '..311111111113..',
+  '..3111111111113.',
+  '..31131131131113',
+  '..3.3..3..3..3..',
+  '................',
+], P.frostis),
+  // Pingla: a round snow bird.
+  pingla: sprite('pingla', [
+  '................',
+  '................',
+  '.....333333.....',
+  '....32222223....',
+  '...3222222223...',
+  '...32e0220e23...',
+  '...3220yy0223...',
+  '..322200002223..',
+  '.32222000022223.',
+  '.32220000002223.',
+  '..322000000223..',
+  '...3200000023...',
+  '...3220000223...',
+  '....32222223....',
+  '....yy3333yy....',
+  '................',
+], P.pingla),
+  // Istroll: the big furry guardian of the cave.
+  istroll: sprite('istroll', [
+  '....33....33....',
+  '...3113..3113...',
+  '..3111133111113.',
+  '..311111111113..',
+  '.31112222221113.',
+  '.3112e0220e2113.',
+  '.31122222222113.',
+  '.3112233332113..',
+  '3111123333211113',
+  '3111111111111113',
+  '3111111111111113',
+  '.31111111111113.',
+  '.31111111111113.',
+  '..311111111113..',
+  '..3113....3113..',
+  '..3333....3333..',
+], P.istroll),
 };
+
+// ---------------- Frost cave tiles ----------------
+
+const snow = sprite('snow', SAND_ROWS, P.snow);
+const icefloor = sprite('icefloor', [
+  '0000000000000000',
+  '0000000000001000',
+  '0000000000010000',
+  '0000000000100000',
+  '0002000001000000',
+  '0000000000000000',
+  '0000000000000000',
+  '0000000000000020',
+  '0100000000000000',
+  '0010000000000000',
+  '0001000000020000',
+  '0000100000000000',
+  '0000000000000000',
+  '0000000020000000',
+  '0000000000000000',
+  '0000000000000000',
+], P.icefloor);
+const iceblock = sprite('iceblock', CLIFF_ROWS, P.iceblock);
+const caverock = sprite('caverock', CLIFF_ROWS, P.caverock);
+const pine = patch(sprite('pine', TREE_ROWS, P.pine), [6, 12, ['3bb3', '3bb3']], [5, 14, ['.3bb3.']], [3, 2, ['2']], [9, 4, ['22']], [5, 7, ['2']], [11, 8, ['2']]);
+const frozenPond = sprite('frozen', WATER_ROWS, P.frozen);
+const crystal = sprite('crystal', [
+  '................',
+  '.......33.......',
+  '......3013......',
+  '......3013......',
+  '..33..30113.....',
+  '.3013.30113..33.',
+  '.3013.30113.301.',
+  '.30113301113013.',
+  '..3011301113013.',
+  '..30113011130113',
+  '...3011301130113',
+  '...301130113013.',
+  '....3111111113..',
+  '...322222222223.',
+  '....3333333333..',
+  '................',
+], P.crystal);
+const snowman = sprite('snowman', [
+  '................',
+  '......3333......',
+  '.....322223.....',
+  '....33333333....',
+  '.....300003.....',
+  '.....3e00e3.....',
+  '.....300o03.....',
+  '......3003......',
+  '....r3rrrr3r....',
+  '...3000000003...',
+  '..300000e00003..',
+  '.30000000000003.',
+  '.3000000e000003.',
+  '.30000000000013.',
+  '..311000000113..',
+  '...3333333333...',
+], P.snowman);
+const exitNorth = patch(trail, [5, 5, ['..a..', '.aaa.', 'aaaaa']]);
+const exitSouth = patch(snow, [5, 8, ['aaaaa', '.aaa.', '..a..']]);
 
 /** Map legend char -> tile sprite drawn over the zone's base tile. */
 export const TILE_ART: Record<string, Sprite> = {
@@ -524,6 +659,16 @@ export const TILE_ART: Record<string, Sprite> = {
   p: palm,
   x: bones,
   T: pillar,
+  F: exitNorth,
+  '-': snow,
+  i: icefloor,
+  I: iceblock,
+  V: caverock,
+  y: pine,
+  q: frozenPond,
+  k: crystal,
+  m: snowman,
+  H: exitSouth,
 };
 export const WATER_FRAMES = [water, shift(water, 2), shift(water, 4), shift(water, 2)];
 export const BOWL = { empty: bowlEmpty, full: bowlFull, golden: bowlGolden };

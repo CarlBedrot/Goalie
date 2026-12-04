@@ -18,6 +18,7 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
 - **Svit:** klarar du minst ett mål om dagen växer sviten. 3 dagar låser upp en keps, 7 en blomkrans, 30 en krona.
 - **Dagbok:** under STATUS ser du de senaste fem veckorna, din svit och ditt rekord.
 - **Öknen:** följ stigen österut ur trädgården. Husdjuret följer med, och bland dynerna strövar monster (Sandslurk, Taggis, Skorpis).
+- **Frostgrottan:** norrut från öknen. Starkare monster (Frostis, Pingla, Istroll) och frågor om databaser och cache.
 - **Strider med kunskap:** tryck på ett monster för att utmana det. Varje rätt svar på en fråga om systemdesign är ett anfall, varje fel svar
   ger monstret en träff. Efter varje svar får du en kort förklaring. Vinster ger lite XP och kunskapspoäng (se STATUS).
   Varje strid gör husdjuret hungrigare, och mat får man bara av riktiga mål.

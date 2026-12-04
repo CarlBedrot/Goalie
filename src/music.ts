@@ -4,7 +4,7 @@
 
 import { audioContext } from './sfx';
 
-export type SongId = 'garden' | 'desert' | 'battle';
+export type SongId = 'garden' | 'desert' | 'frost' | 'battle';
 
 type Song = {
   bpm: number;
@@ -69,6 +69,29 @@ const SONGS: Record<SongId, Song> = {
     bassType: 'triangle',
     bassVol: 0.45,
     drums: { 0: 'kick', 3: 'tek', 5: 'tek', 6: 'kick' },
+    volume: 0.06,
+  },
+  // Frost cave: a slow E minor music box with ringing bells over soft bass.
+  frost: {
+    bpm: 72,
+    melody: [
+      83, 0, 79, 0, 76, 0, 79, 0,
+      84, 0, 79, 0, 76, 0, 72, 0,
+      79, 0, 83, 0, 86, 0, 83, 0,
+      81, 0, 78, 0, 74, 0, 0, 0,
+      83, 0, 79, 0, 76, 0, 79, 83,
+      84, 0, 0, 0, 79, 0, 76, 0,
+      81, 0, 84, 0, 88, 0, 84, 81,
+      83, 0, 0, 0, 78, 0, 0, 0,
+    ],
+    roots: [52, 48, 43, 50, 52, 48, 45, 47],
+    bass: { 0: 0, 4: 7 },
+    lead: 'sine',
+    leadVol: 0.55,
+    leadLen: 3.2,
+    bassType: 'triangle',
+    bassVol: 0.35,
+    drums: { 4: 'tek' },
     volume: 0.06,
   },
   // Battle: driving A minor, octave bass on every eighth, kick and snare.

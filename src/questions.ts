@@ -2,6 +2,7 @@
 // the battle shuffles them before showing. `why` is shown after answering, right or wrong.
 
 export type Question = { id: string; q: string; a: [string, string, string]; why: string };
+export type Topic = 'design' | 'data';
 
 export const QUESTIONS: Question[] = [
   {
@@ -221,3 +222,148 @@ export const QUESTIONS: Question[] = [
     why: 'SLI är det du mäter, SLO är målet för mätvärdet, SLA är avtalet med kunden. SLO:t sätts oftast lite hårdare än SLA:t.',
   },
 ];
+
+/** Databases and caching: the frost cave's questions. */
+export const DATA_QUESTIONS: Question[] = [
+  {
+    id: 'd-pk',
+    q: 'Vad är en primärnyckel?',
+    a: ['Ett värde som unikt identifierar varje rad', 'Lösenordet till databasen', 'Den första kolumnen i varje tabell'],
+    why: 'Primärnyckeln får aldrig vara tom eller dubblerad. Andra tabeller pekar på den med främmande nycklar.',
+  },
+  {
+    id: 'd-fk',
+    q: 'Vad gör en främmande nyckel (foreign key)?',
+    a: ['Pekar på en rad i en annan tabell och skyddar sambandet', 'Krypterar kolumnen', 'Gör tabellen snabbare att läsa'],
+    why: 'Databasen kan vägra att spara en order som pekar på en kund som inte finns, så att data inte blir inkonsekvent.',
+  },
+  {
+    id: 'd-normal',
+    q: 'Vad är huvudpoängen med normalisering?',
+    a: ['Att varje uppgift lagras på ett ställe, så den inte blir motsägelsefull', 'Att alla tabeller blir lika stora', 'Att frågorna blir kortare'],
+    why: 'Står kundens adress på varje order kan den bli olika på olika rader. Normaliserat finns den en gång och refereras.',
+  },
+  {
+    id: 'd-denorm',
+    q: 'Varför väljer man ibland att denormalisera?',
+    a: ['För att slippa dyra joins vid läsning', 'För att spara diskutrymme', 'För att få starkare konsistens'],
+    why: 'Man kopierar data för att läsningar ska gå snabbt, och betalar med mer lagring och jobbet att hålla kopiorna i synk.',
+  },
+  {
+    id: 'd-nplus1',
+    q: 'Vad är N+1-problemet?',
+    a: ['En fråga för listan och sedan en ny fråga per rad i den', 'Att databasen har en nod för mycket', 'Att en tabell har en kolumn för mycket'],
+    why: '100 bloggposter och en egen fråga för varje författare blir 101 frågor. Med en join eller en fråga med IN räcker det med en eller två.',
+  },
+  {
+    id: 'd-explain',
+    q: 'Vad visar EXPLAIN på en SQL-fråga?',
+    a: ['Hur databasen tänker köra frågan, t.ex. om index används', 'Vem som skrev frågan', 'Hur mycket frågan kostar i kronor'],
+    why: 'Frågeplanen avslöjar om databasen läser hela tabellen (full scan) eller hittar raderna via ett index.',
+  },
+  {
+    id: 'd-composite',
+    q: 'Ett index på (land, stad). Vilken fråga kan använda det bäst?',
+    a: ['WHERE land = ? AND stad = ?', 'WHERE stad = ? (utan land)', 'WHERE namn = ?'],
+    why: 'Sammansatta index sorteras på första kolumnen först. Utan den första kolumnen i villkoret är indexet oftast inte till hjälp.',
+  },
+  {
+    id: 'd-isolation',
+    q: 'Vad skyddar transaktionsisolering mot?',
+    a: ['Att samtidiga transaktioner ser varandras halvfärdiga ändringar', 'Att servern tappar ström', 'Att någon läser tabellen utan lösenord'],
+    why: 'Isoleringsnivåer avgör hur mycket parallella transaktioner påverkar varandra. Högre isolering ger färre konstigheter men mindre parallellism.',
+  },
+  {
+    id: 'd-deadlock',
+    q: 'Vad är ett deadlock i en databas?',
+    a: ['Två transaktioner väntar på lås som den andra håller', 'En tabell som är full', 'En fråga som tar för lång tid'],
+    why: 'Ingen av dem kan fortsätta. Databasen upptäcker det och avbryter den ena, som då får försöka igen.',
+  },
+  {
+    id: 'd-optimistic',
+    q: 'Hur fungerar optimistisk låsning?',
+    a: ['Man kontrollerar vid sparning att raden inte ändrats sedan man läste den', 'Man låser hela tabellen i förväg', 'Man hoppas att inga fel uppstår och loggar inget'],
+    why: 'Ofta med ett versionsnummer på raden. Har någon annan hunnit ändra misslyckas sparningen och man får läsa om.',
+  },
+  {
+    id: 'd-pool',
+    q: 'Varför använder man en connection pool?',
+    a: ['Att öppna en ny databasanslutning per anrop är dyrt', 'För att kryptera frågorna', 'För att kunna ha fler tabeller'],
+    why: 'Poolen håller ett antal öppna anslutningar som återanvänds, och sätter samtidigt ett tak så att databasen inte dränks.',
+  },
+  {
+    id: 'd-migration',
+    q: 'Hur ändrar man ett databasschema säkert medan appen är i drift?',
+    a: ['I små steg som både gammal och ny kod klarar, t.ex. lägg till kolumn först, ta bort senare', 'Stäng av appen och ändra allt på en gång', 'Ändra direkt i produktion och hoppas'],
+    why: 'Expand och contract: utöka schemat, flytta koden och datan, och städa bort det gamla först när inget använder det.',
+  },
+  {
+    id: 'd-backup',
+    q: 'Vad är det viktigaste med backuper?',
+    a: ['Att man faktiskt har testat att återställa från dem', 'Att de tas varje minut', 'Att de ligger på samma server som databasen'],
+    why: 'En backup man aldrig återställt är bara en förhoppning. Lägg dem dessutom på en annan plats än originalet.',
+  },
+  {
+    id: 'd-timeseries',
+    q: 'Vilken typ av databas passar för mätvärden var tionde sekund från tusentals sensorer?',
+    a: ['En tidsseriedatabas', 'En grafdatabas', 'Ett vanligt kalkylark'],
+    why: 'Tidsseriedatabaser är byggda för många små skrivningar i tidsordning, komprimering och frågor över tidsintervall.',
+  },
+  {
+    id: 'd-graph',
+    q: 'När passar en grafdatabas bra?',
+    a: ['När sambanden är det viktiga, t.ex. vänner till vänner', 'När all data är en lång lista utan samband', 'När man bara lagrar bilder'],
+    why: 'Frågor som går flera steg genom relationer blir enkla och snabba, medan de kräver många joins i en relationsdatabas.',
+  },
+  {
+    id: 'c-write-through',
+    q: 'Vad innebär write-through-cache?',
+    a: ['Varje skrivning går till både cachen och databasen direkt', 'Man skriver bara till cachen och aldrig till databasen', 'Cachen töms vid varje skrivning'],
+    why: 'Cachen är alltid aktuell efter en skrivning, men varje skrivning tar lite längre tid.',
+  },
+  {
+    id: 'c-write-back',
+    q: 'Vad är risken med write-back-cache?',
+    a: ['Data som bara hunnit till cachen kan försvinna vid en krasch', 'Läsningar blir långsammare', 'Cachen kan aldrig bli full'],
+    why: 'Skrivningarna samlas i cachen och sparas senare. Det går fort, men det som inte hunnit sparas är borta om cachen dör.',
+  },
+  {
+    id: 'c-lru',
+    q: 'Vad gör LRU-strategin när cachen är full?',
+    a: ['Kastar det som inte använts på längst tid', 'Kastar det som lades in senast', 'Kastar en slumpmässig post'],
+    why: 'Least recently used bygger på att det som använts nyligen sannolikt används igen snart.',
+  },
+  {
+    id: 'c-invalidation',
+    q: 'Varför sägs cache-invalidering vara svårt?',
+    a: ['Det är knepigt att veta exakt när cachat data blivit inaktuellt', 'Cachen går inte att tömma', 'Det kräver alltid en omstart'],
+    why: 'Data ändras på många ställen. Missar man ett ställe visar cachen gammalt värde, och tömmer man för ofta försvinner nyttan.',
+  },
+  {
+    id: 'c-stampede',
+    q: 'Vad är en cache stampede?',
+    a: ['När en populär post går ut och många anrop samtidigt går till databasen', 'När cachen blir för stor för minnet', 'När två cachar har olika värden'],
+    why: 'Motmedel: låt bara ett anrop bygga om värdet medan de andra väntar, eller förnya posten lite innan den går ut.',
+  },
+  {
+    id: 'c-hit-ratio',
+    q: 'Vad säger en cache hit ratio på 95 %?',
+    a: ['95 av 100 läsningar hittades i cachen', 'Cachen är 95 % full', '95 % av datan är aktuell'],
+    why: 'Hög träffkvot betyder att databasen avlastas. Faller den plötsligt är det ett tecken på att något ändrats i trafiken eller cachen.',
+  },
+  {
+    id: 'c-redis',
+    q: 'Varför är en in-memory-databas som Redis så snabb?',
+    a: ['Den håller datan i RAM i stället för på disk', 'Den använder ingen nätverkstrafik', 'Den sparar bara en enda nyckel'],
+    why: 'Minnet är mycket snabbare än disk. Priset är att minne är dyrare och att data kan försvinna utan persistens.',
+  },
+];
+
+/** The questions asked in each world's battles. */
+export function poolFor(topic: Topic): Question[] {
+  return topic === 'data' ? DATA_QUESTIONS : QUESTIONS;
+}
+
+/** Every question in the game (for counting progress). */
+export const ALL_QUESTIONS: Question[] = [...QUESTIONS, ...DATA_QUESTIONS];
+

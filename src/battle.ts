@@ -194,7 +194,7 @@ export function openBattle(o: BattleOpts): void {
 
     // HP boxes slide in after the fighters.
     const boxIn = a.kind === 'intro' ? ease((a.t - 0.6) / 0.4) : 1;
-    infoBox(g, 4 - (1 - boxIn) * 90, 4, 76, o.foe.name, o.foe.level, foeBar, foeMax, false);
+    infoBox(g, 4 - (1 - boxIn) * 90, 4, 86, o.foe.name, o.foe.level, foeBar, foeMax, false);
     infoBox(g, 80 + (1 - boxIn) * 90, 60, 76, o.petName, o.petLevel, myBar, myMax, true);
   };
 
