@@ -1,8 +1,10 @@
 import './style.css';
-import { BOWL, EMOTE, HAT_ART, HEAD_TOP, ICON, TRAINER, WATER_FRAMES, petSprite, type EmoteName } from './art';
+import { BOWL, EMOTE, HAT_ART, HEAD_TOP, ICON, MONSTER_ART, TRAINER, WATER_FRAMES, petSprite, type EmoteName, type MonsterKind } from './art';
+import { openBattle } from './battle';
 import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, toCanvas, wrap } from './gfx';
 import { Input } from './input';
 import { openGoals, openStatus, type MenuHost } from './menus';
+import { QUESTIONS } from './questions';
 import { playMusic, stopMusic } from './music';
 import { resumeAudio, setSound, sfx, suspendAudio, unlockAudio } from './sfx';
 import {
@@ -21,10 +23,13 @@ import {
   persist,
   regularDoneCount,
   WAKE_AT,
+  battleReward,
+  petHearts,
+  startBattle,
   type GameEvent,
   type Look,
 } from './state';
-import { MAP_H, MAP_W, Mover, TILE, buildBackground, dirTo, find, stepToward, tileAt, walkable } from './world';
+import { GARDEN_H, GARDEN_W, Mover, TILE, background, currentZone, dirTo, find, mapSize, setZone, stepToward, tileAt, walkable, type ZoneId } from './world';
 
 // ---------- setup ----------
 
@@ -43,13 +48,37 @@ function onGesture() {
 }
 input.onGesture = onGesture;
 
-const background = buildBackground();
-const bowl = find('B');
+const bowl = find('B', 'garden');
+const gardenExit = find('E', 'garden');
+const desertExit = find('G', 'desert');
 const player = new Mover(8, 4);
 const pet = new Mover(5, 5);
+const inGarden = () => currentZone() === 'garden';
 
-const MAP_PX_W = MAP_W * TILE;
-const MAP_PX_H = MAP_H * TILE;
+// The view is scaled so it never shows more than the smallest zone (the garden).
+const MAP_PX_W = GARDEN_W * TILE;
+const MAP_PX_H = GARDEN_H * TILE;
+
+// ---------- monsters of the desert ----------
+
+type Monster = { kind: MonsterKind; m: Mover; home: [number, number]; deadUntil: number; wait: number };
+const MONSTER_INFO: Record<MonsterKind, { name: string; hearts: number }> = {
+  slurk: { name: 'Sandslurk', hearts: 2 },
+  taggis: { name: 'Taggis', hearts: 3 },
+  skorpis: { name: 'Skorpis', hearts: 4 },
+};
+const RESPAWN_MS = 90_000;
+const monsters: Monster[] = (
+  [
+    ['slurk', 9, 5],
+    ['slurk', 4, 14],
+    ['taggis', 18, 9],
+    ['skorpis', 14, 6],
+  ] as [MonsterKind, number, number][]
+).map(([kind, x, y]) => ({ kind, m: new Mover(x, y), home: [x, y], deadUntil: 0, wait: 1 + Math.random() * 3 }));
+const alive = (mo: Monster) => performance.now() >= mo.deadUntil;
+const monsterAt = (x: number, y: number) =>
+  inGarden() ? undefined : monsters.find((mo) => alive(mo) && mo.m.tx === x && mo.m.ty === y);
 const EVOLVE_SECONDS = 3.2;
 const HUD_H = 11;
 const SAY_LINES = 3;
@@ -96,14 +125,14 @@ const inside = (r: Hit, x: number, y: number) => x >= r.x && x < r.x + r.w && y 
 
 type Box = { pages: string[][]; page: number; shown: number };
 let box: Box | null = null;
-let queue: (GameEvent | { kind: 'anim'; from: Look; to: Look })[] = [];
+let queue: (GameEvent | { kind: 'anim'; from: Look; to: Look } | { kind: 'call'; fn: () => void })[] = [];
 let anim: { from: Look; to: Look; t: number } | null = null;
 /** While an evolution is queued but not yet shown, keep drawing the old look. */
 let shownLook: Look | null = null;
 let menuOpen = false;
 let emote: { name: EmoteName; until: number } | null = null;
 /** Where a tap sent the player: walk to a tile, or walk next to something and use it. */
-let target: { kind: 'walk' | 'use'; x: number; y: number } | { kind: 'pet' } | null = null;
+let target: { kind: 'walk' | 'use'; x: number; y: number } | { kind: 'pet' } | { kind: 'monster'; mo: Monster } | null = null;
 let petWait = 1.5;
 let eatTimer = 0;
 let lastPetPat = 0;
@@ -161,6 +190,8 @@ function nextEvent() {
   } else if (ev.kind === 'evolve') {
     openBox(ev.from.stage === 'egg' ? 'Oj! Ägget rör på sig...' : `Vad? ${name()} förändras!`);
     queue.unshift({ kind: 'anim', from: ev.from, to: ev.to });
+  } else if (ev.kind === 'call') {
+    ev.fn();
   } else {
     anim = { from: ev.from, to: ev.to, t: 0 };
     shownLook = null;
@@ -215,10 +246,11 @@ const host: MenuHost = {
     Object.assign(save, { goals, sound, music });
     save.seenIntro = true;
     save.lastOpenDay = dayKey();
-    pet.tx = 5;
-    pet.ty = 5;
-    pet.x = pet.tx * TILE;
-    pet.y = pet.ty * TILE;
+    if (!inGarden()) {
+      setZone('garden');
+      player.place(8, 4);
+    }
+    pet.place(5, 5);
     shownLook = null;
     queue = [];
     say('Ett nytt ägg! Klara ett mål för att kläcka det.');
@@ -238,11 +270,92 @@ function openMenu(which: 'goals' | 'status') {
   else openStatus(host);
 }
 
+// ---------- zones ----------
+
+function enterZone(id: ZoneId) {
+  target = null;
+  if (id === 'desert' && save.pet.stage === 'egg') {
+    player.place(gardenExit.x - 1, gardenExit.y);
+    player.dir = 'left';
+    return say('Öknen är farlig på egen hand. Kläck ägget först, så kan ditt husdjur följa med!');
+  }
+  setZone(id);
+  sfx.open();
+  if (id === 'desert') {
+    player.place(desertExit.x + 2, desertExit.y);
+    pet.place(desertExit.x + 1, desertExit.y);
+    player.dir = pet.dir = 'right';
+    for (const mo of monsters) if (alive(mo)) mo.m.place(...mo.home);
+    if (!save.seenDesert) {
+      save.seenDesert = true;
+      save_();
+      say(`Öknen! ${name()} följer med dig här. Bland dynerna strövar monster.`);
+      say('Tryck på ett monster för att utmana det. Du slåss med kunskap: svara rätt på frågor om systemdesign så anfaller ' + name() + '.');
+      say('Varje strid gör ' + name() + ' lite hungrigare, så glöm inte dina mål!');
+    }
+  } else {
+    player.place(gardenExit.x - 2, gardenExit.y);
+    pet.place(gardenExit.x - 1, gardenExit.y);
+    player.dir = pet.dir = 'left';
+  }
+}
+
+// ---------- battles ----------
+
+function challenge(mo: Monster) {
+  const info = MONSTER_INFO[mo.kind];
+  mo.m.dir = dirTo(player.tx - mo.m.tx, player.ty - mo.m.ty);
+  if (save.pet.hunger <= 0) {
+    showEmote('drop');
+    return say(`${name()} är för hungrig för att slåss. Klara ett mål och mata den först!`);
+  }
+  say(`En vild ${info.name} hoppar fram! Svara rätt så anfaller ${name()}.`);
+  queue.push({
+    kind: 'call',
+    fn: () => {
+      menuOpen = true;
+      target = null;
+      startBattle(save);
+      const look = save.pet;
+      openBattle({
+        petName: name(),
+        petHearts: petHearts(save.pet),
+        petLayers: [[petSprite(look), 0, 0], ...(save.hat ? [[HAT_ART[save.hat], 3, HEAD_TOP[look.stage] - 4] as [typeof HAT_ART.cap, number, number]] : [])],
+        foe: { name: info.name, sprite: MONSTER_ART[mo.kind], hearts: info.hearts },
+        mastered: save.know.mastered,
+        play: (n) => sfx[n](),
+        onDone: ({ won, fled, correct }) => {
+          menuOpen = false;
+          input.clearPresses();
+          if (won) mo.deadUntil = performance.now() + RESPAWN_MS;
+          if (fled && correct.length === 0) say(`Du och ${name()} smet undan.`);
+          else enqueue(battleReward(save, correct, won, info.name));
+          save_();
+        },
+      });
+    },
+  });
+}
+
 // ---------- interaction ----------
 
 function interactAt(x: number, y: number) {
   if (x === pet.tx && y === pet.ty) return patPet();
+  const mo = monsterAt(x, y);
+  if (mo) return challenge(mo);
   switch (tileAt(x, y)) {
+    case 'c':
+      return say('Aj! Kaktusen sticks.');
+    case 'o':
+      return say('En solvarm sten.');
+    case 'p':
+      return say('En palm. Skönt med lite skugga.');
+    case 'x':
+      return say('Gamla ben... Här har någon glömt att mata sitt husdjur.');
+    case 'T':
+      return say('En uråldrig pelare. Någon har ristat in: "Cacha klokt."');
+    case '^':
+      return say('Klippväggen är för brant att klättra på.');
     case 'B': {
       const r = fillBowl(save);
       if (r.kind === 'ok' && r.food) {
@@ -279,7 +392,7 @@ function interactAt(x: number, y: number) {
 function patPet() {
   const p = save.pet;
   if (p.stage === 'egg') return say('Ägget är varmt. Något rör sig därinne...');
-  if (isNight() && !save.bowlFull) {
+  if (isNight() && inGarden() && !save.bowlFull) {
     showEmote('zz');
     return say(`Zzz... ${name()} sover. Den vaknar klockan ${WAKE_AT}. Sov gott du också!`);
   }
@@ -319,19 +432,21 @@ function aimAt(gx: number, gy: number, fromDrag: boolean) {
   const { cx, cy } = camera();
   const wx = gx + cx;
   const wy = gy + cy;
-  if (!fromDrag && hitsPet(wx, wy)) {
-    target = { kind: 'pet' };
-    return;
+  if (!fromDrag) {
+    const mo = inGarden() ? undefined : monsters.find((m) => alive(m) && hits(m.m, wx, wy));
+    if (mo) return void (target = { kind: 'monster', mo });
+    if (hits(pet, wx, wy)) return void (target = { kind: 'pet' });
   }
   const x = Math.floor(wx / TILE);
   const y = Math.floor(wy / TILE);
-  if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return;
+  const { w, h } = mapSize();
+  if (x < 0 || y < 0 || x >= w || y >= h) return;
   if (walkable(x, y)) target = { kind: 'walk', x, y };
   else if (!fromDrag) target = { kind: 'use', x, y };
 }
 
-function hitsPet(wx: number, wy: number) {
-  return wx >= pet.x - 2 && wx < pet.x + TILE + 2 && wy >= pet.y - 4 && wy < pet.y + TILE + 2;
+function hits(m: Mover, wx: number, wy: number) {
+  return wx >= m.x - 2 && wx < m.x + TILE + 2 && wy >= m.y - 4 && wy < m.y + TILE + 2;
 }
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -364,8 +479,11 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ---------- update ----------
 
-const blockedByPet = (x: number, y: number) => x === pet.tx && y === pet.ty;
-const blockedByPlayer = (x: number, y: number) => x === player.tx && y === player.ty;
+// In the garden the pet is in the way; in the desert it follows, so the player may pass through it.
+const blockedByPet = (x: number, y: number) => (inGarden() && x === pet.tx && y === pet.ty) || !!monsterAt(x, y);
+/** For the pet and monsters: not onto the player, another creature, or a zone exit. */
+const blockedByPlayer = (x: number, y: number) =>
+  (x === player.tx && y === player.ty) || 'EG'.includes(tileAt(x, y)) || !!monsterAt(x, y);
 const adjacent = (ax: number, ay: number, bx: number, by: number) => Math.abs(ax - bx) + Math.abs(ay - by) === 1;
 
 /** One step of tap-to-move. Called whenever the player is standing still. */
@@ -380,7 +498,13 @@ function followTarget() {
     if (!d || !player.tryStep(d, blockedByPet)) target = null;
     return;
   }
-  const goal = target.kind === 'pet' ? { x: pet.tx, y: pet.ty } : { x: target.x, y: target.y };
+  const goal =
+    target.kind === 'pet'
+      ? { x: pet.tx, y: pet.ty }
+      : target.kind === 'monster'
+        ? { x: target.mo.m.tx, y: target.mo.m.ty }
+        : { x: target.x, y: target.y };
+  if (target.kind === 'monster' && !alive(target.mo)) return void (target = null);
   if (adjacent(player.tx, player.ty, goal.x, goal.y)) {
     player.dir = dirTo(goal.x - player.tx, goal.y - player.ty);
     target = null;
@@ -390,9 +514,43 @@ function followTarget() {
   if (!d || !player.tryStep(d, blockedByPet)) target = null;
 }
 
+/** In the desert the pet walks behind the player. */
+function followPlayer(dt: number) {
+  pet.update(dt, input.isHeld('b') ? 8 : 5.2);
+  if (pet.moving) return;
+  const dist = Math.abs(pet.tx - player.tx) + Math.abs(pet.ty - player.ty);
+  if (dist === 1) return void (pet.dir = dirTo(player.tx - pet.tx, player.ty - pet.ty));
+  const d = stepToward(pet.tx, pet.ty, (x, y) => adjacent(x, y, player.tx, player.ty), blockedByPlayer);
+  if (d) pet.tryStep(d, blockedByPlayer);
+}
+
+function updateMonsters(dt: number) {
+  if (inGarden()) return;
+  const blocked = (x: number, y: number) => blockedByPlayer(x, y) || (x === pet.tx && y === pet.ty);
+  for (const mo of monsters) {
+    if (!alive(mo)) continue;
+    if (mo.deadUntil) {
+      mo.deadUntil = 0; // back after a defeat
+      mo.m.place(...mo.home);
+    }
+    mo.m.update(dt, 2);
+    if (mo.m.moving || (target?.kind === 'monster' && target.mo === mo)) continue;
+    mo.wait -= dt;
+    if (mo.wait > 0) continue;
+    mo.wait = 1.2 + Math.random() * 3;
+    const dirs = ['up', 'down', 'left', 'right'] as const;
+    const d = dirs[Math.floor(Math.random() * 4)];
+    // Stay within a few tiles of home so they are easy to find again.
+    const [hx, hy] = mo.home;
+    const far = (x: number, y: number) => Math.abs(x - hx) + Math.abs(y - hy) > 3;
+    mo.m.tryStep(d, (x, y) => blocked(x, y) || far(x, y));
+  }
+}
+
 function updatePet(dt: number) {
   const p = save.pet;
   if (p.stage === 'egg') return;
+  if (!inGarden()) return followPlayer(dt);
   const m = mood(p);
   pet.update(dt, m === 'starving' ? 2 : 3.5);
   if (pet.moving) return;
@@ -494,7 +652,13 @@ function update(dt: number) {
     } else followTarget();
   }
   player.update(dt, input.isHeld('b') ? 8 : 5);
+  if (!player.moving) {
+    const here = tileAt(player.tx, player.ty);
+    if (here === 'E') enterZone('desert');
+    else if (here === 'G') enterZone('garden');
+  }
   updatePet(dt);
+  updateMonsters(dt);
   updateMoodEmotes(dt);
 }
 
@@ -504,19 +668,20 @@ function camera() {
   const center = (pos: number, view: number, size: number) =>
     view >= size ? -Math.floor((view - size) / 2) : Math.round(Math.max(0, Math.min(size - view, pos + 8 - view / 2)));
   // Keep the player a little below the HUD's centre so the top bar doesn't cover them.
-  return { cx: center(player.x, VW, MAP_PX_W), cy: center(player.y - (SAFE_TOP + HUD_H) / 2, VH, MAP_PX_H) };
+  const { w, h } = mapSize();
+  return { cx: center(player.x, VW, w * TILE), cy: center(player.y - (SAFE_TOP + HUD_H) / 2, VH, h * TILE) };
 }
 
 function drawWorld(time: number) {
   const { cx, cy } = camera();
   rect(ctx, 0, 0, VW, VH, 2);
-  ctx.drawImage(background, -cx, -cy);
+  ctx.drawImage(background(), -cx, -cy);
 
   const waterFrame = WATER_FRAMES[Math.floor(time / 450) % WATER_FRAMES.length];
   for (let y = Math.max(0, Math.floor(cy / TILE)); y <= Math.floor((cy + VH) / TILE); y++)
     for (let x = Math.max(0, Math.floor(cx / TILE)); x <= Math.floor((cx + VW) / TILE); x++)
       if (tileAt(x, y) === 'w') draw(ctx, waterFrame, x * TILE - cx, y * TILE - cy);
-  draw(ctx, save.bowlFull ? (save.bowlGolden ? BOWL.golden : BOWL.full) : BOWL.empty, bowl.x * TILE - cx, bowl.y * TILE - cy);
+  if (inGarden()) draw(ctx, save.bowlFull ? (save.bowlGolden ? BOWL.golden : BOWL.full) : BOWL.empty, bowl.x * TILE - cx, bowl.y * TILE - cy);
 
   // Where the player is walking to.
   if (target?.kind === 'walk' && Math.floor(time / 250) % 2 === 0) {
@@ -537,11 +702,17 @@ function drawWorld(time: number) {
   }
 
   const look = shownLook ?? save.pet;
-  const asleep = night && look.stage !== 'egg' && !pet.moving;
+  const asleep = night && inGarden() && look.stage !== 'egg' && !pet.moving;
   const m = mood(save.pet);
   const petBob = look.stage === 'egg' ? 0 : pet.moving ? Math.floor(time / 120) % 2 : Math.floor(time / (m === 'starving' ? 900 : 500)) % 2;
   const eggWobble = look.stage === 'egg' && Math.floor(time / 1800) % 3 === 0 ? (Math.floor(time / 150) % 2 ? 1 : -1) : 0;
   const walking = player.moving ? Math.floor(time / 130) % 2 : 0;
+
+  for (const mo of monsters) {
+    if (inGarden() || !alive(mo)) continue;
+    const bob = mo.m.moving ? Math.floor(time / 140) % 2 : Math.floor((time + mo.home[0] * 97) / 600) % 2;
+    draw(ctx, MONSTER_ART[mo.kind], mo.m.x - cx, mo.m.y - cy + bob, mo.m.dir === 'right');
+  }
 
   const drawPet = () => {
     const px = pet.x - cx + eggWobble;
@@ -559,7 +730,7 @@ function drawWorld(time: number) {
   if (pet.y > player.y) drawPlayer(), drawPet();
   else drawPet(), drawPlayer();
 
-  if (isWinter()) drawSnow(time, night);
+  if (isWinter() && inGarden()) drawSnow(time, night);
 }
 
 /** Falling snow in screen space: each flake has a fixed lane, speed and sway derived from its index. */
@@ -709,6 +880,12 @@ if (new URLSearchParams(location.search).has('debug')) {
       },
       get busy() {
         return !!(box || anim || queue.length || menuOpen);
+      },
+      monsters,
+      enterZone,
+      questions: QUESTIONS,
+      get zone() {
+        return currentZone();
       },
       get view() {
         return { VW, VH, SCALE, SAFE_TOP, SAFE_BOTTOM, buttons, ...camera() };

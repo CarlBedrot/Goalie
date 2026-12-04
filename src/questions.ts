@@ -1,0 +1,223 @@
+// System design questions for desert battles. The first answer is always the correct one;
+// the battle shuffles them before showing. `why` is shown after answering, right or wrong.
+
+export type Question = { id: string; q: string; a: [string, string, string]; why: string };
+
+export const QUESTIONS: Question[] = [
+  {
+    id: 'lb',
+    q: 'Vad gör en load balancer?',
+    a: ['Fördelar inkommande trafik över flera servrar', 'Komprimerar data innan den sparas', 'Krypterar databasen'],
+    why: 'En load balancer sprider anropen så att ingen enskild server blir överbelastad, och kan sluta skicka trafik till servrar som gått ner.',
+  },
+  {
+    id: 'scale-h',
+    q: 'Vad betyder horisontell skalning?',
+    a: ['Att lägga till fler maskiner', 'Att byta till en kraftigare maskin', 'Att minska antalet användare'],
+    why: 'Horisontellt = fler maskiner sida vid sida. Vertikalt = en större maskin. Horisontell skalning har inget tak på samma sätt, men kräver att systemet klarar att vara utspritt.',
+  },
+  {
+    id: 'cache',
+    q: 'Varför lägger man en cache framför en databas?',
+    a: ['För att svara snabbare på vanliga läsningar', 'För att data ska bli säkrare', 'För att slippa göra backup'],
+    why: 'En cache håller ofta efterfrågad data i minnet, så att man slipper fråga den långsammare databasen varje gång.',
+  },
+  {
+    id: 'cdn',
+    q: 'Vad är poängen med ett CDN?',
+    a: ['Att servera filer från en plats nära användaren', 'Att köra databasfrågor snabbare', 'Att skicka mejl i stora volymer'],
+    why: 'Ett CDN har kopior av bilder, video och andra statiska filer på servrar runt om i världen, så vägen till användaren blir kort.',
+  },
+  {
+    id: 'cap',
+    q: 'CAP-teoremet: vad måste ett distribuerat system välja mellan när nätverket delas (partition)?',
+    a: ['Konsistens eller tillgänglighet', 'Hastighet eller kostnad', 'Läsningar eller skrivningar'],
+    why: 'Vid en nätverksdelning kan systemet antingen vägra svara för att inte ge gammal data (konsistens) eller svara med risk för gammal data (tillgänglighet).',
+  },
+  {
+    id: 'eventual',
+    q: 'Vad innebär eventual consistency?',
+    a: ['Alla kopior blir till slut lika, men inte direkt', 'Data kan försvinna ibland', 'Alla läsningar ger alltid senaste värdet'],
+    why: 'Efter en skrivning kan olika kopior en kort stund visa olika värden. Om inga nya skrivningar kommer blir de till slut överens.',
+  },
+  {
+    id: 'sharding',
+    q: 'Vad är sharding?',
+    a: ['Att dela upp data på flera databaser efter en nyckel', 'Att kopiera samma data till flera databaser', 'Att radera gammal data'],
+    why: 'Sharding delar datamängden så att varje databas bara har en del, till exempel efter användar-id. Det skalar skrivningar, men frågor över flera shards blir svårare.',
+  },
+  {
+    id: 'replication',
+    q: 'Vad är huvudsyftet med replikering?',
+    a: ['Att ha kopior för tillgänglighet och fler läsningar', 'Att göra varje skrivning snabbare', 'Att minska mängden lagrad data'],
+    why: 'Kopior gör att systemet överlever att en maskin går ner, och läsningar kan spridas på replikerna. Skrivningar blir däremot inte snabbare.',
+  },
+  {
+    id: 'replica-lag',
+    q: 'Du skriver till primären och läser direkt från en read replica. Vad kan hända?',
+    a: ['Du får gammal data på grund av replication lag', 'Skrivningen ångras', 'Repliken tar över som primär'],
+    why: 'Repliker ligger ofta lite efter. Behöver du läsa det du nyss skrev, läs från primären eller vänta in repliken.',
+  },
+  {
+    id: 'queue',
+    q: 'Varför sätter man en meddelandekö mellan två tjänster?',
+    a: ['För att frikoppla dem och jämna ut toppar', 'För att göra anropen synkrona', 'För att slippa ha en databas'],
+    why: 'Kön tar emot jobb i den takt de kommer, och mottagaren arbetar av dem i sin egen takt. Avsändaren behöver inte vänta eller ens veta om mottagaren är uppe.',
+  },
+  {
+    id: 'idempotent',
+    q: 'Vad betyder det att en operation är idempotent?',
+    a: ['Att köra den flera gånger ger samma resultat som en gång', 'Att den alltid går snabbt', 'Att den aldrig kan misslyckas'],
+    why: 'Idempotens gör det säkert att försöka igen. "Sätt saldot till 100" är idempotent, "öka saldot med 100" är det inte.',
+  },
+  {
+    id: 'dlq',
+    q: 'Vad används en dead-letter queue till?',
+    a: ['Meddelanden som misslyckats flera gånger hamnar där', 'Meddelanden med högst prioritet', 'Backup av hela kön'],
+    why: 'I stället för att ett trasigt meddelande blockerar kön eller försöks om i all evighet läggs det åt sidan, så att någon kan undersöka det.',
+  },
+  {
+    id: 'rate-limit',
+    q: 'Vad skyddar rate limiting mot?',
+    a: ['Att en klient överbelastar systemet med för många anrop', 'Att data läcker ut', 'Att hårddisken blir full'],
+    why: 'En gräns per klient och tidsfönster håller systemet rättvist och uppe även när någon skickar alldeles för mycket, av misstag eller med flit.',
+  },
+  {
+    id: 'index',
+    q: 'Vad kostar ett databasindex?',
+    a: ['Skrivningar blir långsammare och det tar plats', 'Läsningar blir långsammare', 'Data kan inte längre uppdateras'],
+    why: 'Ett index gör sökningar snabba, men måste uppdateras vid varje skrivning och lagras på disk. Indexera det du faktiskt frågar på.',
+  },
+  {
+    id: 'stateless',
+    q: 'Varför vill man ha stateless tjänster bakom en load balancer?',
+    a: ['Vilken server som helst kan ta vilket anrop som helst', 'De behöver ingen databas alls', 'De använder mindre minne'],
+    why: 'Om servern inte minns något mellan anropen kan man lägga till, ta bort och starta om servrar fritt. Tillståndet bor i en databas eller cache.',
+  },
+  {
+    id: 'consistent-hash',
+    q: 'Vad löser consistent hashing?',
+    a: ['Få nycklar behöver flyttas när en nod läggs till eller tas bort', 'Lösenord blir säkrare', 'Alla noder får exakt lika mycket data'],
+    why: 'Med vanlig hash modulo antal noder flyttas nästan alla nycklar när antalet ändras. Consistent hashing flyttar bara en liten del.',
+  },
+  {
+    id: 'circuit',
+    q: 'Vad gör en circuit breaker?',
+    a: ['Slutar anropa en tjänst som fallerar, en stund', 'Stänger av strömmen till servern', 'Krypterar trafiken mellan tjänster'],
+    why: 'När en tjänst är nere slösar man inte tid och trådar på anrop som ändå misslyckas. Efter en stund testar brytaren försiktigt igen.',
+  },
+  {
+    id: 'backoff',
+    q: 'Varför använder man exponential backoff med jitter vid omförsök?',
+    a: ['Så att klienterna inte försöker om samtidigt och sänker tjänsten igen', 'För att omförsöken ska gå snabbare', 'För att slippa hantera fel'],
+    why: 'Längre och längre väntetider ger tjänsten tid att återhämta sig, och slumpen (jitter) sprider ut klienterna så att de inte kommer i en klump.',
+  },
+  {
+    id: 'p99',
+    q: 'Vad säger p99-latens på 300 ms?',
+    a: ['99 % av anropen är snabbare än 300 ms', 'Genomsnittet är 300 ms', '99 % av anropen tar minst 300 ms'],
+    why: 'Percentiler visar svansen som medelvärdet döljer. Den långsammaste procenten är ofta det dina mest aktiva användare märker.',
+  },
+  {
+    id: 'throughput',
+    q: 'Vad är skillnaden mellan latens och throughput?',
+    a: ['Latens är tid per anrop, throughput är anrop per tidsenhet', 'De är samma sak', 'Latens gäller disk, throughput gäller nätverk'],
+    why: 'Ett system kan ha hög throughput men ändå hög latens, till exempel när det arbetar i stora batchar.',
+  },
+  {
+    id: 'acid',
+    q: 'Vad står A:et i ACID för?',
+    a: ['Atomicity: allt eller inget', 'Availability: alltid tillgänglig', 'Asynchronous: sker i bakgrunden'],
+    why: 'En transaktion genomförs helt eller inte alls. Dras pengar från ett konto ska de också sättas in på det andra, annars ångras allt.',
+  },
+  {
+    id: 'sql-nosql',
+    q: 'När är en relationsdatabas (SQL) ofta ett bättre val än en key-value store?',
+    a: ['När du behöver joins och transaktioner över flera tabeller', 'När all data är stora videofiler', 'När du aldrig behöver söka i datan'],
+    why: 'Relationsdatabaser är starka på relationer, flexibla frågor och transaktioner. Key-value stores är enkla och snabba när du slår upp på en nyckel.',
+  },
+  {
+    id: 'blob',
+    q: 'Var bör man lagra användarnas uppladdade bilder och videor?',
+    a: ['I objektlagring (t.ex. S3), med en länk i databasen', 'Som rader i relationsdatabasen', 'I applikationsserverns minne'],
+    why: 'Objektlagring är billig och byggd för stora filer. Databasen håller bara metadata och sökvägen.',
+  },
+  {
+    id: 'ttl',
+    q: 'Vad gör ett TTL på ett cachat värde?',
+    a: ['Värdet tas bort efter en viss tid', 'Värdet låses för skrivning', 'Värdet kopieras till alla noder'],
+    why: 'Time to live begränsar hur länge gammal data kan leva kvar. Kort TTL ger färskare data, lång TTL ger färre databasfrågor.',
+  },
+  {
+    id: 'cache-aside',
+    q: 'Hur fungerar cache-aside vid en läsning?',
+    a: ['Kolla cachen, vid miss läs från databasen och lägg i cachen', 'Skriv alltid till cachen först och databasen senare', 'Läs alltid från databasen och jämför med cachen'],
+    why: 'Applikationen sköter cachen själv: träff ger svar direkt, miss ger en databasläsning som sedan sparas i cachen till nästa gång.',
+  },
+  {
+    id: 'hot-key',
+    q: 'Vad är problemet med en hot key?',
+    a: ['En enda nyckel får så mycket trafik att en nod överbelastas', 'Nyckeln har gått ut och måste förnyas', 'Nyckeln är för lång för att lagras'],
+    why: 'Sharding sprider nycklar, men inte trafiken till en enskild populär nyckel. Lösningar är att cacha den, dela upp den eller sprida läsningarna.',
+  },
+  {
+    id: 'pubsub',
+    q: 'Vad kännetecknar publish/subscribe?',
+    a: ['Avsändaren vet inte vilka som tar emot meddelandet', 'Varje meddelande går till exakt en mottagare', 'Mottagaren måste svara innan nästa skickas'],
+    why: 'Den som publicerar skickar till ett ämne (topic). Alla som prenumererar får en kopia, och nya prenumeranter kan läggas till utan att avsändaren ändras.',
+  },
+  {
+    id: 'websocket',
+    q: 'När passar WebSockets bättre än vanliga HTTP-anrop?',
+    a: ['När servern behöver skicka uppdateringar direkt, som i en chatt', 'När du laddar ner en stor fil en gång', 'När klienten bara frågar en gång om dagen'],
+    why: 'En WebSocket är en öppen förbindelse åt båda håll, så servern kan skicka när något händer i stället för att klienten frågar om och om igen.',
+  },
+  {
+    id: 'spof',
+    q: 'Vad är en single point of failure?',
+    a: ['En del som tar ner hela systemet om den går sönder', 'Det första felet som inträffar efter en release', 'En server som bara har en användare'],
+    why: 'Man tar bort dem med redundans: flera servrar, flera zoner, repliker. Glöm inte load balancern och databasen själva.',
+  },
+  {
+    id: 'heartbeat',
+    q: 'Vad används heartbeats till i ett kluster?',
+    a: ['Att upptäcka att en nod har slutat svara', 'Att synka klockorna exakt', 'Att mäta hur mycket disk som är ledig'],
+    why: 'Noder skickar regelbundet "jag lever". Uteblir signalen tillräckligt länge räknas noden som död och andra tar över.',
+  },
+  {
+    id: 'leader',
+    q: 'Varför behöver vissa system leader election?',
+    a: ['Så att exakt en nod bestämmer, till exempel ordningen på skrivningar', 'Så att alla noder kan skriva samtidigt', 'För att välja den snabbaste hårddisken'],
+    why: 'En ledare gör det enkelt att hålla ordning. När ledaren dör måste de andra enas om en ny, utan att det blir två samtidigt (split brain).',
+  },
+  {
+    id: 'wal',
+    q: 'Vad är poängen med en write-ahead log?',
+    a: ['Ändringen skrivs till en logg först, så den överlever en krasch', 'Läsningar loggas för statistik', 'Gamla rader rensas automatiskt'],
+    why: 'Loggen skrivs i följd på disk, vilket går snabbt. Efter en krasch spelar databasen upp loggen och kommer tillbaka till rätt läge.',
+  },
+  {
+    id: 'bloom',
+    q: 'Vad kan ett Bloom-filter säga säkert?',
+    a: ['Att ett element INTE finns i mängden', 'Att ett element finns i mängden', 'Hur många gånger ett element förekommer'],
+    why: 'Ett Bloom-filter kan ge falska "kanske finns", men aldrig falska "finns inte". Det sparar onödiga uppslag mot disk.',
+  },
+  {
+    id: 'api-gw',
+    q: 'Vad gör en API gateway?',
+    a: ['En gemensam ingång som sköter t.ex. inloggning, routing och rate limiting', 'Den lagrar all data för tjänsterna', 'Den bygger och testar koden'],
+    why: 'Klienterna pratar med en adress. Gatewayen skickar vidare till rätt tjänst och tar hand om sådant som annars måste byggas i varje tjänst.',
+  },
+  {
+    id: 'backpressure',
+    q: 'Vad är backpressure?',
+    a: ['Mottagaren signalerar att avsändaren måste sakta ner', 'Trafiken skickas tillbaka till klienten okrypterad', 'Servern startar om när minnet tar slut'],
+    why: 'Utan backpressure växer köer tills minnet tar slut. Med den bromsas flödet uppströms i stället för att systemet kollapsar.',
+  },
+  {
+    id: 'slo',
+    q: 'Vad är ett SLO?',
+    a: ['Ett internt mål för hur bra tjänsten ska vara, t.ex. 99,9 % lyckade anrop', 'Ett avtal med böter gentemot kunden', 'En logg över alla incidenter'],
+    why: 'SLI är det du mäter, SLO är målet för mätvärdet, SLA är avtalet med kunden. SLO:t sätts oftast lite hårdare än SLA:t.',
+  },
+];

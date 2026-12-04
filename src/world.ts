@@ -1,51 +1,105 @@
-// The garden map, tile collision, grid movement and path finding.
+// The world's zones (garden, desert), tile collision, grid movement and path finding.
 
 import { TILE_ART } from './art';
 import { draw } from './gfx';
 
 export const TILE = 16;
 
-// Legend: . grass  ; light grass  * bush  , flowers  # tree  = path  w water  R roof  W wall  N window  D door  S sign  B food bowl
-export const MAP = [
-  '####################',
-  '#,.##..RRRR..##.,..#',
-  '#..#...RRRR...#....#',
-  '#......NDWN;;;;S...#',
-  '#..;;;;;=;;;;;;;...#',
-  '#..B;;;;=;;;;;;.,..#',
-  '#...;;;;=;;;;;;**..#',
-  '#================..#',
-  '#..,**..=...wwww...#',
-  '#.......=...wwww.,.#',
-  '#.*.....=...wwww*..#',
-  '#.,.....=..........#',
-  '#..##...=......#*..#',
-  '#..#....=..,.......#',
-  '#.......=...**.....#',
-  '#,.**...=.....,....#',
-  '#.................,#',
-  '####################',
-];
-export const MAP_W = MAP[0].length;
-export const MAP_H = MAP.length;
-MAP.forEach((row, y) => {
-  if (row.length !== MAP_W) throw new Error(`map row ${y} is ${row.length} wide, expected ${MAP_W}`);
-});
+export type ZoneId = 'garden' | 'desert';
+type Zone = { map: string[]; base: string; walk: string; edge: string };
+
+const ZONES: Record<ZoneId, Zone> = {
+  // . grass  ; light grass  * bush  , flowers  # tree  = path  w water  R roof  W wall  N window  D door  S sign  B food bowl
+  // E exit east to the desert
+  garden: {
+    base: '.',
+    walk: '.,;=E',
+    edge: '#',
+    map: [
+      '####################',
+      '#,.##..RRRR..##.,..#',
+      '#..#...RRRR...#....#',
+      '#......NDWN;;;;S...#',
+      '#..;;;;;=;;;;;;;...#',
+      '#..B;;;;=;;;;;;.,..#',
+      '#...;;;;=;;;;;;**..#',
+      '#==================E',
+      '#..,**..=...wwww...#',
+      '#.......=...wwww.,.#',
+      '#.*.....=...wwww*..#',
+      '#.,.....=..........#',
+      '#..##...=......#*..#',
+      '#..#....=..,.......#',
+      '#.......=...**.....#',
+      '#,.**...=.....,....#',
+      '#.................,#',
+      '####################',
+    ],
+  },
+  // : sand  ~ rippled sand  _ packed trail  ^ cliff  c cactus  o boulder  p palm  w water  x bones  T ruin pillar
+  // G exit west to the garden
+  desert: {
+    base: ':',
+    walk: ':~_G',
+    edge: '^',
+    map: [
+      '^^^^^^^^^^^^^^^^^^^^^^^^',
+      '^::~::c::::::~:::::o:::^',
+      '^:::::::::o::::::c:::::^',
+      '^::c:::~:::::::::::::~:^',
+      '^:::::::::::TT:TT::::::^',
+      '^:~:::o:::::T:::T::c:::^',
+      '^:::::::::::::::::::::~^',
+      'G______:::::T:::T::::::^',
+      '^:::::_::::::TT:TT:::::^',
+      '^::c::_:::~::::::::::o:^',
+      '^:::::_::::::::::::::::^',
+      '^:~:::______:::pp::::c:^',
+      '^::::::::::_::pwwp:::::^',
+      '^:o::::c:::_::wwww::~::^',
+      '^::::::::::___:wwww::::^',
+      '^::~:::::::::::pwwp::::^',
+      '^:::::x::::c::::::::o::^',
+      '^:c::::::~:::::::x:::::^',
+      '^::::::::::::o::::::~::^',
+      '^^^^^^^^^^^^^^^^^^^^^^^^',
+    ],
+  },
+};
+for (const [id, z] of Object.entries(ZONES))
+  z.map.forEach((row, y) => {
+    if (row.length !== z.map[0].length) throw new Error(`${id} map row ${y} is ${row.length} wide, expected ${z.map[0].length}`);
+  });
+
+let zone: ZoneId = 'garden';
+export const currentZone = (): ZoneId => zone;
+export function setZone(id: ZoneId): void {
+  zone = id;
+}
+
+/** Size of the current zone in tiles. */
+export function mapSize(id: ZoneId = zone): { w: number; h: number } {
+  return { w: ZONES[id].map[0].length, h: ZONES[id].map.length };
+}
+/** The garden is the smallest zone; the view is scaled so it never shows more than this. */
+export const GARDEN_W = ZONES.garden.map[0].length;
+export const GARDEN_H = ZONES.garden.map.length;
 
 export function tileAt(x: number, y: number): string {
-  return MAP[y]?.[x] ?? '#';
+  return ZONES[zone].map[y]?.[x] ?? ZONES[zone].edge;
 }
 
 export function walkable(x: number, y: number): boolean {
-  return '.,;='.includes(tileAt(x, y));
+  return ZONES[zone].walk.includes(tileAt(x, y));
 }
 
-export function find(ch: string): { x: number; y: number } {
-  for (let y = 0; y < MAP_H; y++) {
-    const x = MAP[y].indexOf(ch);
+export function find(ch: string, id: ZoneId = zone): { x: number; y: number } {
+  const map = ZONES[id].map;
+  for (let y = 0; y < map.length; y++) {
+    const x = map[y].indexOf(ch);
     if (x >= 0) return { x, y };
   }
-  throw new Error(`map has no "${ch}"`);
+  throw new Error(`${id} map has no "${ch}"`);
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
@@ -77,6 +131,15 @@ export class Mover {
     this.y = ty * TILE;
     this.fromX = tx;
     this.fromY = ty;
+  }
+
+  /** Teleport to a tile (zone changes, respawns). */
+  place(tx: number, ty: number): void {
+    this.tx = this.fromX = tx;
+    this.ty = this.fromY = ty;
+    this.x = tx * TILE;
+    this.y = ty * TILE;
+    this.moving = false;
   }
 
   /** Face `dir` and start walking if the next tile is free. Returns false if blocked. */
@@ -114,6 +177,7 @@ export class Mover {
 /** Breadth-first search: the first step from (sx, sy) toward any tile where isGoal is true. */
 export function stepToward(sx: number, sy: number, isGoal: Blocked, blocked: Blocked): Dir | null {
   if (isGoal(sx, sy)) return null;
+  const MAP_W = mapSize().w;
   const key = (x: number, y: number) => y * MAP_W + x;
   const start = key(sx, sy);
   const prev = new Map<number, number>([[start, -1]]);
@@ -137,18 +201,25 @@ export function stepToward(sx: number, sy: number, isGoal: Blocked, blocked: Blo
   return null;
 }
 
-/** Pre-render the static map once. Water and the bowl are drawn on top each frame. */
-export function buildBackground(): HTMLCanvasElement {
+const backgrounds = new Map<ZoneId, HTMLCanvasElement>();
+
+/** The zone's static map, pre-rendered once. Water and the bowl are drawn on top each frame. */
+export function background(id: ZoneId = zone): HTMLCanvasElement {
+  const hit = backgrounds.get(id);
+  if (hit) return hit;
+  const z = ZONES[id];
+  const { w, h } = mapSize(id);
   const c = document.createElement('canvas');
-  c.width = MAP_W * TILE;
-  c.height = MAP_H * TILE;
+  c.width = w * TILE;
+  c.height = h * TILE;
   const g = c.getContext('2d')!;
-  for (let y = 0; y < MAP_H; y++) {
-    for (let x = 0; x < MAP_W; x++) {
-      draw(g, TILE_ART['.'], x * TILE, y * TILE);
-      const art = TILE_ART[tileAt(x, y)];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      draw(g, TILE_ART[z.base], x * TILE, y * TILE);
+      const art = TILE_ART[z.map[y][x]];
       if (art) draw(g, art, x * TILE, y * TILE);
     }
   }
+  backgrounds.set(id, c);
   return c;
 }

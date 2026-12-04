@@ -4,6 +4,7 @@
 import { HAT_ART, HEAD_TOP, petSprite } from './art';
 import { toCanvas } from './gfx';
 import { pushSupport, subscribe, testNotification } from './push';
+import { QUESTIONS } from './questions';
 import {
   ADULT_LEVEL,
   CATEGORIES,
@@ -280,6 +281,7 @@ export function openStatus(h: MenuHost): void {
           <dt>Mätt</dt><dd>${meter(p.hunger)}</dd>
           <dt>Glad</dt><dd>${meter(p.joy)}</dd>
           <dt>XP</dt><dd>${meter(p.xp - lo, hi - lo)} <small>${p.xp - lo}/${hi - lo}</small></dd>
+          <dt>Kunskap</dt><dd>${s.know.points} poäng · ${s.know.wins} ${s.know.wins === 1 ? 'seger' : 'segrar'} · ${s.know.mastered.length}/${QUESTIONS.length} frågor klarade</dd>
           <dt>Fickan</dt><dd>${s.pocket.length ? s.pocket.map((f) => esc(f.title) + (f.golden ? ' (gyllene)' : '')).join(', ') : 'tom'}</dd>
         </dl>
         <p class="hint">${next}</p>

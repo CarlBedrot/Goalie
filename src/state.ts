@@ -73,6 +73,9 @@ export type Save = {
   hats: HatId[]; // unlocked by streaks
   hat: HatId | null; // the one the pet wears
   bestStreak: number;
+  /** Learning from desert battles: points = questions answered right, mastered = ids answered right at least once. */
+  know: { points: number; wins: number; mastered: string[] };
+  seenDesert: boolean;
 };
 
 // ---------- streak rewards ----------
@@ -147,6 +150,8 @@ export function freshSave(now = Date.now()): Save {
     hats: [],
     hat: null,
     bestStreak: 0,
+    know: { points: 0, wins: 0, mastered: [] },
+    seenDesert: false,
   };
 }
 
@@ -161,6 +166,7 @@ export function load(): Save {
       ...base,
       ...parsed,
       pet: { ...base.pet, ...parsed.pet, points: { ...base.pet.points, ...parsed.pet?.points } },
+      know: { ...base.know, ...parsed.know },
     } as Save;
     // Older saves counted anonymous berries; turn them into food in the pocket.
     if (!Array.isArray(parsed.pocket)) {
@@ -405,4 +411,41 @@ export function eat(s: Save): { golden: boolean; title: string } {
 /** Is this goal done today and already eaten? Then it is hidden from today's list. */
 export function fedToday(s: Save, id: string, now = Date.now()): boolean {
   return !!todaysDone(s, now).find((c) => c.id === id)?.fed;
+}
+
+// ---------- desert battles ----------
+
+/** A battle makes the pet hungry, and food only comes from real goals, so battles can't replace them. */
+export const BATTLE_HUNGER = 8;
+
+/** Hits the pet can take in a battle. */
+export function petHearts(p: Pet): number {
+  return p.stage === 'adult' ? 5 : p.stage === 'child' ? 4 : 3;
+}
+
+export function startBattle(s: Save): void {
+  s.pet.hunger = clamp(s.pet.hunger - BATTLE_HUNGER);
+}
+
+/** Book-keeping after a battle: knowledge points, a little XP (1 per right answer, +3 for a win), growth. */
+export function battleReward(s: Save, correctIds: string[], won: boolean, foe: string): GameEvent[] {
+  const p = s.pet;
+  const before = levelOf(p.xp);
+  const gain = correctIds.length + (won ? 3 : 0);
+  s.know.points += correctIds.length;
+  for (const id of correctIds) if (!s.know.mastered.includes(id)) s.know.mastered.push(id);
+  if (won) {
+    s.know.wins += 1;
+    p.joy = clamp(p.joy + 6);
+  }
+  p.xp += gain;
+  const events: GameEvent[] = [
+    won
+      ? { kind: 'msg', text: `Seger över ${foe}! ${correctIds.length} rätta svar. +${gain} XP.`, sfx: 'level' }
+      : { kind: 'msg', text: `${p.name} drog sig tillbaka från ${foe}. ${correctIds.length} rätta svar, +${gain} XP. Försök igen!` },
+  ];
+  const after = levelOf(p.xp);
+  if (after > before) events.push({ kind: 'msg', text: `${p.name} nådde nivå ${after}!`, sfx: 'level' });
+  events.push(...checkEvolution(s));
+  return events;
 }
