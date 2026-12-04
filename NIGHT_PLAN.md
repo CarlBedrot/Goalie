@@ -23,7 +23,7 @@ Inga nya hemligheter, ingen force-push.
 
 - [x] 1. Stridsscen i handhållen-RPG-stil: plattformar, HP-rutor med nivå, glidande intro, anfall med gnistor, blink, svimning.
 - [x] 2. Musik per värld: lugn trädgård (finns), egen ökenmelodi, en snabbare stridsmusik, segerfanfar. Mjuk övergång vid byte.
-- [ ] 3. Övergång mellan världar: tona till svart och in igen, och en skylt med världens namn när man kommer in.
+- [x] 3. Övergång mellan världar: tona till svart och in igen, och en skylt med världens namn när man kommer in.
 - [ ] 4. Ny värld: Frostgrottan (is och snö, norrut från öknen) med tre nya monster och egna frågor om databaser och cache.
       Dela upp frågorna per värld och skriv minst 20 nya.
 - [ ] 5. Mer liv i striderna: namn på anfallen beroende på husdjurets form, kritisk träff (dubbel skada) om man svarar snabbt,
@@ -40,3 +40,4 @@ Inga nya hemligheter, ingen force-push.
 
 - 23:40 – Punkt 1 klar: ny stridsscen (b083b2a). Testerna flyttade till `tests/` med `tests/run.sh`.
 - 23:55 – Punkt 2 klar: ökenlåt (A med Mellanösternfärg, trumma), stridslåt (144 bpm), segerfanfar, övertoning vid byte. Test: `tests/music.cjs`.
+- 00:35 – Punkt 3 klar: toning till svart vid byte av värld och en träskylt med världens namn (Hemträdgården, Solsandsöknen). Test: `tests/zones.cjs`.

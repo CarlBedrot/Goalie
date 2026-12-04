@@ -273,16 +273,43 @@ function openMenu(which: 'goals' | 'status') {
 
 // ---------- zones ----------
 
-function enterZone(id: ZoneId) {
+const ZONE_NAMES: Record<ZoneId, string> = { garden: 'Hemträdgården', desert: 'Solsandsöknen' };
+const FADE = 0.35;
+/** A world change in progress: fade out, swap, fade in. */
+let travel: { to: ZoneId; t: number; swapped: boolean } | null = null;
+/** The world's name, shown on a sign for a moment after arriving. */
+let banner: { text: string; t: number } | null = null;
+
+/** Walk off the edge of a world: fade to black, change world, fade back in. */
+function startTravel(id: ZoneId) {
   target = null;
   if (id === 'desert' && save.pet.stage === 'egg') {
     player.place(gardenExit.x - 1, gardenExit.y);
     player.dir = 'left';
     return say('Öknen är farlig på egen hand. Kläck ägget först, så kan ditt husdjur följa med!');
   }
+  travel = { to: id, t: 0, swapped: false };
+  sfx.open();
+}
+
+function updateTravel(dt: number) {
+  if (banner && (banner.t += dt) > 2.6) banner = null;
+  if (!travel) return false;
+  travel.t += dt;
+  if (!travel.swapped && travel.t >= FADE) {
+    travel.swapped = true;
+    enterZone(travel.to);
+  }
+  if (travel.t >= FADE * 2) travel = null;
+  return true;
+}
+
+function enterZone(id: ZoneId) {
+  target = null;
+  if (id === 'desert' && save.pet.stage === 'egg') return startTravel(id);
   setZone(id);
   setSong(zoneSong());
-  sfx.open();
+  banner = { text: ZONE_NAMES[id], t: 0 };
   if (id === 'desert') {
     player.place(desertExit.x + 2, desertExit.y);
     pet.place(desertExit.x + 1, desertExit.y);
@@ -616,6 +643,7 @@ function update(dt: number) {
     save_();
   }
   if (menuOpen) return input.clearPresses();
+  if (updateTravel(dt)) return input.clearPresses();
 
   if (anim) {
     anim.t += dt;
@@ -663,8 +691,8 @@ function update(dt: number) {
   player.update(dt, input.isHeld('b') ? 8 : 5);
   if (!player.moving) {
     const here = tileAt(player.tx, player.ty);
-    if (here === 'E') enterZone('desert');
-    else if (here === 'G') enterZone('garden');
+    if (here === 'E') startTravel('desert');
+    else if (here === 'G') startTravel('garden');
   }
   updatePet(dt);
   updateMonsters(dt);
@@ -848,8 +876,28 @@ function render(time: number) {
   if (anim) return drawEvolution(anim);
   drawWorld(time);
   drawHud(time);
+  if (banner) drawBanner(banner);
   if (box) drawBox(box, time);
   else if (!queue.length) drawButtons(time);
+  if (travel) {
+    const k = travel.t < FADE ? travel.t / FADE : 1 - (travel.t - FADE) / FADE;
+    ctx.globalAlpha = Math.max(0, Math.min(1, k));
+    rect(ctx, 0, 0, VW, VH, '#000000');
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** A wooden sign with the world's name that drops in under the HUD, then slides away. */
+function drawBanner(b: { text: string; t: number }) {
+  const w = normalizeText(b.text).length * CHAR_W + 16;
+  const x = Math.round((VW - w) / 2);
+  const slide = b.t < 0.3 ? b.t / 0.3 : b.t > 2.2 ? 1 - (b.t - 2.2) / 0.4 : 1;
+  const y = Math.round(SAFE_TOP + HUD_H - 22 + slide * 28);
+  rect(ctx, x + 2, y + 2, w, 18, 'rgba(0,0,0,0.3)');
+  rect(ctx, x, y, w, 18, '#5a3a28');
+  rect(ctx, x + 1, y + 1, w - 2, 16, '#e4b474');
+  rect(ctx, x + 1, y + 15, w - 2, 2, '#a87848');
+  drawText(ctx, b.text, x + 8, y + 5, 3);
 }
 
 // ---------- loop ----------
@@ -892,6 +940,12 @@ if (new URLSearchParams(location.search).has('debug')) {
       },
       monsters,
       enterZone,
+      get travel() {
+        return travel;
+      },
+      get banner() {
+        return banner?.text ?? null;
+      },
       get song() {
         return currentSong();
       },
