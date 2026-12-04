@@ -1,0 +1,41 @@
+# Nattbygge 4–5 december 2026
+
+Carl bad om att spelet byggs vidare hela natten, en körning per timme, tills ungefär 07:00 svensk tid.
+Mål: andra världar, fler monster, mer levande strider i stil med handhållna rollspel, musik som skiljer sig per värld,
+och att det faktiskt är kul att spela.
+
+## Regler för varje körning
+
+1. `git pull` på `main`. Läs den här filen och `CLAUDE.md`.
+2. Ta nästa obockade punkt (två om de är små). Gör hellre en sak klart än tre halvt.
+3. Bygg, och kör `bash tests/run.sh`. Lägg till eller uppdatera ett test i `tests/` för det nya.
+4. Uppdatera `README.md` och `CLAUDE.md` när regler eller filer ändras.
+5. Commit, push till `main`, och kontrollera att "Deploy to GitHub Pages" går igenom.
+   Misslyckas den: starta en ny körning (`gh api -X POST repos/CarlBedrot/goalie/actions/workflows/pages.yml/dispatches -f ref=main`),
+   kör aldrig "rerun" (det dubblerar artefakten).
+6. Bocka av punkten här och skriv en rad i loggen. Commit och push igen.
+
+Gränser: egna namn och egen grafik, inga figurer, namn eller ljud från befintliga spel. Gamla sparfiler måste fungera
+(`load()` slår ihop med `freshSave()`). Strider ska fortsätta kosta hunger, så att riktiga mål är det som driver spelet.
+Inga nya hemligheter, ingen force-push.
+
+## Plan
+
+- [x] 1. Stridsscen i handhållen-RPG-stil: plattformar, HP-rutor med nivå, glidande intro, anfall med gnistor, blink, svimning.
+- [ ] 2. Musik per värld: lugn trädgård (finns), egen ökenmelodi, en snabbare stridsmusik, segerfanfar. Mjuk övergång vid byte.
+- [ ] 3. Övergång mellan världar: tona till svart och in igen, och en skylt med världens namn när man kommer in.
+- [ ] 4. Ny värld: Frostgrottan (is och snö, norrut från öknen) med tre nya monster och egna frågor om databaser och cache.
+      Dela upp frågorna per värld och skriv minst 20 nya.
+- [ ] 5. Mer liv i striderna: namn på anfallen beroende på husdjurets form, kritisk träff (dubbel skada) om man svarar snabbt,
+      skakande skärm, monstrens egna anfallsnamn, EXP-mätare som fylls efter vinst.
+- [ ] 6. Ny värld: Molnskogen (grönskande, västerut eller via grottan) med frågor om nätverk och API:er,
+      och en bossfiende med fler liv. Ett märke per värld som man får av bossen, visas under STATUS.
+- [ ] 7. Monsterbok: vilka monster man sett och besegrat, med bild, under STATUS.
+- [ ] 8. Variation: sällsynta guldfärgade monster som ger extra, monster som dyker upp oftare på natten, fler vandringsmönster.
+- [ ] 9. Putsning: gånganimation för husdjuret, balansering (XP, hunger), prestanda på telefon, texter.
+- [ ] 10. Morgonrapport: `MORNING_REPORT.md` med vad som byggts under natten, hur man hittar det i spelet, och kända brister.
+      Ta sedan bort den schemalagda körningen "Goalie nattbygge".
+
+## Logg
+
+- 23:40 – Punkt 1 klar: ny stridsscen (b083b2a). Testerna flyttade till `tests/` med `tests/run.sh`.

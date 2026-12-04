@@ -40,6 +40,7 @@ Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `p
 
 ## Conventions
 
-- `npm run build` must pass (it type-checks). There is no test framework; verify in a browser (Playwright is fine), open with `?debug`.
+- `npm run build` must pass (it type-checks). Browser smoke tests: `bash tests/run.sh` (Playwright scripts in `tests/*.cjs`, each ends with an `errors [...]` line). Open the game with `?debug` to reach `window.goalie`.
+- `NIGHT_PLAN.md` holds the overnight build plan and log.
 - Sprites throw on load if a row has the wrong width, so a broken sprite shows up as a page error.
 - Change the save format additively; `load()` merges saved data over `freshSave()`. Bump `v` only with a migration.
