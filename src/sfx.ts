@@ -52,7 +52,9 @@ function tone(freq: number, at: number, dur: number, type: OscillatorType = 'squ
 const seq = (notes: number[], step: number, dur: number, type: OscillatorType = 'square') =>
   notes.forEach((f, i) => tone(f, i * step, dur, type));
 
-export const sfx: Record<SfxName | 'bump' | 'text' | 'pet' | 'open' | 'close', () => void> = {
+export const sfx: Record<SfxName | 'bump' | 'text' | 'pet' | 'open' | 'close' | 'hit' | 'faint', () => void> = {
+  hit: () => (seq([180, 120], 0.04, 0.08, 'square'), tone(90, 0.05, 0.12, 'sawtooth', 0.05)),
+  faint: () => seq([660, 520, 400, 300, 220, 160], 0.08, 0.1, 'triangle'),
   blip: () => tone(1200, 0, 0.04),
   text: () => tone(1500, 0, 0.012, 'square', 0.012),
   bump: () => tone(90, 0, 0.08, 'square', 0.05),

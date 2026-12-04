@@ -62,11 +62,12 @@ const MAP_PX_H = GARDEN_H * TILE;
 // ---------- monsters of the desert ----------
 
 type Monster = { kind: MonsterKind; m: Mover; home: [number, number]; deadUntil: number; wait: number };
-const MONSTER_INFO: Record<MonsterKind, { name: string; hearts: number }> = {
-  slurk: { name: 'Sandslurk', hearts: 2 },
-  taggis: { name: 'Taggis', hearts: 3 },
-  skorpis: { name: 'Skorpis', hearts: 4 },
+const MONSTER_INFO: Record<MonsterKind, { name: string; hearts: number; level: number }> = {
+  slurk: { name: 'Sandslurk', hearts: 2, level: 3 },
+  taggis: { name: 'Taggis', hearts: 3, level: 5 },
+  skorpis: { name: 'Skorpis', hearts: 4, level: 8 },
 };
+const DESERT_SCENE = { sky: ['#f8d8a0', '#fff4d8'] as [string, string], ground: '#f0dca0', pad: '#e0c080', padEdge: '#b8945a' };
 const RESPAWN_MS = 90_000;
 const monsters: Monster[] = (
   [
@@ -309,7 +310,7 @@ function challenge(mo: Monster) {
     showEmote('drop');
     return say(`${name()} är för hungrig för att slåss. Klara ett mål och mata den först!`);
   }
-  say(`En vild ${info.name} hoppar fram! Svara rätt så anfaller ${name()}.`);
+  sfx.open();
   queue.push({
     kind: 'call',
     fn: () => {
@@ -319,9 +320,12 @@ function challenge(mo: Monster) {
       const look = save.pet;
       openBattle({
         petName: name(),
+        petLevel: levelOf(save.pet.xp),
         petHearts: petHearts(save.pet),
         petLayers: [[petSprite(look), 0, 0], ...(save.hat ? [[HAT_ART[save.hat], 3, HEAD_TOP[look.stage] - 4] as [typeof HAT_ART.cap, number, number]] : [])],
-        foe: { name: info.name, sprite: MONSTER_ART[mo.kind], hearts: info.hearts },
+        foe: { name: info.name, level: info.level, sprite: MONSTER_ART[mo.kind], hearts: info.hearts },
+        scene: DESERT_SCENE,
+        pool: QUESTIONS,
         mastered: save.know.mastered,
         play: (n) => sfx[n](),
         onDone: ({ won, fled, correct }) => {

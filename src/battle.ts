@@ -1,22 +1,30 @@
-// Desert battles: a quiz duel. A right answer lets the pet hit the monster, a wrong one lets the monster hit back.
-// Shown as a DOM overlay (like the menus) because questions need readable text and big tap targets.
+// Battles: a quiz duel shown as a handheld-RPG style battle scene.
+// The arena (platforms, sprites, HP boxes, animations) is a small pixel canvas; the message box, the question
+// and the answer buttons below it are DOM, so text stays readable and the buttons are big enough to tap.
 
-import { toCanvas, type Sprite } from './gfx';
+import { drawText, rect, toCanvas, type Sprite } from './gfx';
 import { QUESTIONS, type Question } from './questions';
 
 export type BattleResult = { won: boolean; fled: boolean; correct: string[] };
+/** Colours of the battle backdrop, per world. */
+export type BattleScene = { sky: [string, string]; ground: string; pad: string; padEdge: string };
 export type BattleOpts = {
   petName: string;
+  petLevel: number;
   petHearts: number;
-  /** Sprites to stack for the pet's portrait: [sprite, x, y] (the pet, then its hat). */
+  /** Sprites to stack for the pet: [sprite, x, y] in sprite pixels (the pet, then its hat). */
   petLayers: [Sprite, number, number][];
-  foe: { name: string; sprite: Sprite; hearts: number };
-  /** Question ids already answered right before; new ones are asked first. */
+  foe: { name: string; level: number; sprite: Sprite; hearts: number };
+  scene: BattleScene;
+  /** Question pool for this world and the ids already answered right before; new ones are asked first. */
+  pool: Question[];
   mastered: string[];
-  play(name: 'goal' | 'bump' | 'level' | 'blip'): void;
+  play(name: 'goal' | 'bump' | 'level' | 'blip' | 'hit' | 'faint'): void;
   onDone(result: BattleResult): void;
 };
 
+const W = 160;
+const H = 104;
 const root = document.getElementById('menu')!;
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -30,68 +38,238 @@ function shuffle<T>(list: T[]): T[] {
   return a;
 }
 
+type Anim =
+  | { kind: 'intro'; t: number }
+  | { kind: 'attack'; by: 'me' | 'foe'; t: number }
+  | { kind: 'faint'; who: 'me' | 'foe'; t: number }
+  | { kind: 'idle'; t: number };
+
+/** Ease out: fast start, soft landing. */
+const ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
+
 export function openBattle(o: BattleOpts): void {
-  let myHp = o.petHearts;
-  let foeHp = o.foe.hearts;
+  const myMax = o.petHearts;
+  const foeMax = o.foe.hearts;
+  let myHp = myMax;
+  let foeHp = foeMax;
+  // What the HP bars show; they drain toward the real value.
+  let myBar = myMax;
+  let foeBar = foeMax;
   const correct: string[] = [];
-  // New questions first, then ones already mastered, each group in random order.
-  const deck = [
-    ...shuffle(QUESTIONS.filter((q) => !o.mastered.includes(q.id))),
-    ...shuffle(QUESTIONS.filter((q) => o.mastered.includes(q.id))),
-  ];
+  const pool = o.pool.length ? o.pool : QUESTIONS;
+  const deck = [...shuffle(pool.filter((q) => !o.mastered.includes(q.id))), ...shuffle(pool.filter((q) => o.mastered.includes(q.id)))];
   let question: Question = deck.shift()!;
   let answers = shuffle(question.a);
   let picked: string | null = null;
-  let hit: 'me' | 'foe' | null = null;
+  let anim: Anim = { kind: 'intro', t: 0 };
+  let phase: 'intro' | 'question' | 'answered' | 'over' = 'intro';
+  let message = `En vild ${o.foe.name} dyker upp!`;
+  let running = true;
   const openedAt = performance.now();
 
-  const hearts = (n: number, max: number) =>
-    `<span class="hearts" aria-label="${n} av ${max} liv">${'♥'.repeat(n)}<span class="lost">${'♥'.repeat(max - n)}</span></span>`;
+  // ---------- arena (canvas) ----------
 
-  const render = () => {
-    const over = myHp <= 0 || foeHp <= 0;
-    const won = foeHp <= 0;
-    const right = picked === question.a[0];
-    root.innerHTML = `
-      <section class="panel battle" role="dialog" aria-label="Strid mot ${esc(o.foe.name)}">
-        <div class="arena">
-          <div class="fighter me${hit === 'foe' ? ' strike' : ''}${hit === 'me' ? ' hurt' : ''}">
-            <canvas class="sprite" data-who="me" width="16" height="20"></canvas>
-            <b>${esc(o.petName)}</b>${hearts(myHp, o.petHearts)}
-          </div>
-          <div class="fighter foe${hit === 'me' ? ' strike' : ''}${hit === 'foe' ? ' hurt' : ''}">
-            <canvas class="sprite" data-who="foe" width="16" height="20"></canvas>
-            <b>${esc(o.foe.name)}</b>${hearts(foeHp, o.foe.hearts)}
-          </div>
-        </div>
-        ${
-          over && picked === null
-            ? ''
-            : `<p class="q">${esc(question.q)}</p>
-        <div class="answers">
-          ${answers
-            .map((a, i) => {
-              const state = picked === null ? '' : a === question.a[0] ? ' right' : a === picked ? ' wrong' : ' dim';
-              return `<button class="answer${state}" data-i="${i}" ${picked === null ? '' : 'disabled'}>${esc(a)}</button>`;
-            })
-            .join('')}
-        </div>`
-        }
-        ${
-          picked === null
-            ? `<button class="chip flee" data-act="flee">Fly från striden</button>`
-            : `<p class="why ${right ? 'ok' : 'no'}"><b>${right ? `Rätt! ${esc(o.petName)} anfaller.` : `Fel. ${esc(o.foe.name)} slår till.`}</b> ${esc(question.why)}</p>
-               <button class="primary" data-act="${over ? 'end' : 'next'}">${over ? (won ? 'Seger! Tillbaka till öknen' : 'Tillbaka till öknen') : 'Nästa fråga'}</button>`
-        }
-      </section>`;
-    for (const c of root.querySelectorAll<HTMLCanvasElement>('canvas.sprite')) {
-      const g = c.getContext('2d')!;
-      if (c.dataset.who === 'me') for (const [s, x, y] of o.petLayers) g.drawImage(toCanvas(s), x, y + 4);
-      else g.drawImage(toCanvas(o.foe.sprite, true), 0, 4);
+  const drawPad = (g: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number) => {
+    g.fillStyle = o.scene.padEdge;
+    g.beginPath();
+    g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = o.scene.pad;
+    g.beginPath();
+    g.ellipse(cx, cy - 1, rx - 3, ry - 2, 0, 0, Math.PI * 2);
+    g.fill();
+  };
+
+  const hpColor = (frac: number) => (frac > 0.5 ? '#48c878' : frac > 0.25 ? '#f0c030' : '#e04848');
+
+  const infoBox = (g: CanvasRenderingContext2D, x: number, y: number, w: number, name: string, lvl: number, bar: number, max: number, showNum: boolean) => {
+    const h = showNum ? 32 : 23;
+    rect(g, x + 2, y + 2, w, h, 'rgba(40,48,64,0.35)'); // shadow
+    rect(g, x, y, w, h, '#283040');
+    rect(g, x + 1, y + 1, w - 2, h - 2, '#f8f4e0');
+    drawText(g, name.slice(0, 9), x + 4, y + 3, 3);
+    const lv = `NV${lvl}`;
+    drawText(g, lv, x + w - 4 - lv.length * 6, y + 3, 3);
+    // HP bar
+    rect(g, x + 3, y + 11, 14, 9, '#c08a1c');
+    drawText(g, 'HP', x + 4, y + 12, 0);
+    const bw = w - 24;
+    rect(g, x + 19, y + 13, bw, 5, '#283040');
+    rect(g, x + 20, y + 14, bw - 2, 3, '#506070');
+    const frac = Math.max(0, bar / max);
+    rect(g, x + 20, y + 14, Math.round((bw - 2) * frac), 3, hpColor(frac));
+    if (showNum) {
+      const txt = `${Math.max(0, Math.ceil(bar))}/${max}`;
+      drawText(g, txt, x + w - 4 - txt.length * 6, y + 22, 3);
     }
   };
 
+  const spriteCanvas = (layers: [Sprite, number, number][], flip: boolean) => {
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 20;
+    const g = c.getContext('2d')!;
+    for (const [s, x, y] of layers) g.drawImage(toCanvas(s, flip), flip ? 16 - x - s.w : x, y + 4);
+    return c;
+  };
+  const petImg = spriteCanvas(o.petLayers, true);
+  const foeImg = spriteCanvas([[o.foe.sprite, 0, 0]], true);
+
+  const drawArena = (g: CanvasRenderingContext2D, time: number) => {
+    // Sky with soft horizontal bands, then ground.
+    const sky = g.createLinearGradient(0, 0, 0, 58);
+    sky.addColorStop(0, o.scene.sky[0]);
+    sky.addColorStop(1, o.scene.sky[1]);
+    g.fillStyle = sky;
+    g.fillRect(0, 0, W, 58);
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    for (let y = 4; y < 58; y += 6) g.fillRect(0, y, W, 2);
+    rect(g, 0, 58, W, H - 58, o.scene.ground);
+    g.fillStyle = 'rgba(0,0,0,0.06)';
+    for (let y = 62; y < H; y += 5) g.fillRect(0, y, W, 1);
+
+    const a = anim;
+    // Intro: platforms and fighters slide in from opposite sides.
+    const slide = a.kind === 'intro' ? 1 - ease(a.t / 0.9) : 0;
+    const foeX = 112 + slide * -160;
+    const meX = 44 + slide * 160;
+    drawPad(g, foeX, 50, 32, 7);
+    drawPad(g, meX, 96, 40, 9);
+
+    // Foe: 2x, standing on its platform.
+    let fx = foeX - 16;
+    let fy = 50 - 36;
+    let foeVisible = true;
+    let foeClip = 1;
+    // Me: 3x, closer to the camera.
+    let mx = meX - 24;
+    let my = 96 - 58;
+    let meVisible = true;
+    let meClip = 1;
+    const bob = Math.floor(time / 450) % 2;
+
+    if (a.kind === 'attack') {
+      const t = a.t;
+      const lunge = t < 0.25 ? Math.sin((t / 0.25) * Math.PI) : 0;
+      const hurtBlink = t > 0.2 && t < 0.75 && Math.floor(t * 16) % 2 === 0;
+      if (a.by === 'me') {
+        mx += lunge * 22;
+        my -= lunge * 10;
+        foeVisible = !hurtBlink;
+        if (t > 0.2 && t < 0.4) fx += Math.round(Math.sin(t * 90) * 3);
+      } else {
+        fx -= lunge * 18;
+        fy += lunge * 8;
+        meVisible = !hurtBlink;
+        if (t > 0.2 && t < 0.4) mx += Math.round(Math.sin(t * 90) * 3);
+      }
+    }
+    if (a.kind === 'faint') {
+      const k = Math.min(1, a.t / 0.6);
+      if (a.who === 'foe') foeClip = 1 - k;
+      else meClip = 1 - k;
+    }
+    if (foeHp <= 0 && a.kind !== 'faint' && phase === 'over') foeVisible = false;
+    if (myHp <= 0 && a.kind !== 'faint' && phase === 'over') meVisible = false;
+
+    const blit = (img: HTMLCanvasElement, x: number, y: number, scale: number, clip: number) => {
+      const h = Math.round(img.height * clip);
+      if (h <= 0) return;
+      // Fainting: the sprite sinks into its platform from the bottom.
+      g.drawImage(img, 0, 0, img.width, h, Math.round(x), Math.round(y + (img.height - h) * scale), img.width * scale, h * scale);
+    };
+    if (foeVisible) blit(foeImg, fx, fy + (phase === 'question' ? bob : 0), 2, foeClip);
+    if (meVisible) blit(petImg, mx, my + (phase === 'question' ? bob : 0), 3, meClip);
+
+    // Impact sparks on the one being hit.
+    if (a.kind === 'attack' && a.t > 0.18 && a.t < 0.45) {
+      const [cx, cy] = a.by === 'me' ? [112, 34] : [44, 70];
+      g.fillStyle = '#fff8c0';
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + a.t * 8;
+        const r = 6 + (a.t - 0.18) * 40;
+        g.fillRect(Math.round(cx + Math.cos(ang) * r), Math.round(cy + Math.sin(ang) * r), 2, 2);
+      }
+    }
+
+    // HP boxes slide in after the fighters.
+    const boxIn = a.kind === 'intro' ? ease((a.t - 0.6) / 0.4) : 1;
+    infoBox(g, 4 - (1 - boxIn) * 90, 4, 76, o.foe.name, o.foe.level, foeBar, foeMax, false);
+    infoBox(g, 80 + (1 - boxIn) * 90, 60, 76, o.petName, o.petLevel, myBar, myMax, true);
+  };
+
+  // ---------- DOM ----------
+
+  const render = () => {
+    const right = picked === question.a[0];
+    const over = phase === 'over';
+    let body: string;
+    if (phase === 'intro') body = `<p class="bmsg">${esc(message)}</p>`;
+    else if (phase === 'question')
+      body = `<p class="bmsg q">${esc(question.q)}</p>
+        <div class="answers">${answers.map((a, i) => `<button class="answer" data-i="${i}">${esc(a)}</button>`).join('')}</div>
+        <button class="chip flee" data-act="flee">Fly</button>`;
+    else
+      body = `<p class="bmsg">${esc(message)}</p>
+        ${picked !== null ? `<p class="why ${right ? 'ok' : 'no'}">${esc(question.why)}</p>` : ''}
+        <button class="primary" data-act="${over ? 'end' : 'next'}" ${anim.kind === 'idle' ? '' : 'disabled'}>${over ? 'Fortsätt' : 'Nästa fråga'}</button>`;
+    root.innerHTML = `
+      <section class="battle2" role="dialog" aria-label="Strid mot ${esc(o.foe.name)}">
+        <canvas class="arena" width="${W}" height="${H}" aria-hidden="true"></canvas>
+        <div class="bbox">${body}</div>
+      </section>`;
+    canvas = root.querySelector<HTMLCanvasElement>('canvas.arena')!;
+    g = canvas.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+  };
+
+  let canvas: HTMLCanvasElement;
+  let g: CanvasRenderingContext2D;
+
+  const setPhase = (p: typeof phase, msg?: string) => {
+    phase = p;
+    if (msg) message = msg;
+    render();
+  };
+
+  // ---------- loop ----------
+
+  let last = performance.now();
+  const loop = (now: number) => {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    anim.t += dt;
+    // HP bars drain smoothly.
+    myBar += Math.sign(myHp - myBar) * Math.min(Math.abs(myHp - myBar), dt * 2.5);
+    foeBar += Math.sign(foeHp - foeBar) * Math.min(Math.abs(foeHp - foeBar), dt * 2.5);
+
+    if (anim.kind === 'intro' && anim.t > 1.0 && phase === 'intro') {
+      anim = { kind: 'idle', t: 0 };
+      setTimeout(() => running && setPhase('question'), 700);
+    }
+    if (anim.kind === 'attack' && anim.t > 1.1) {
+      const dead = anim.by === 'me' ? foeHp <= 0 : myHp <= 0;
+      if (dead) {
+        anim = { kind: 'faint', who: anim.by === 'me' ? 'foe' : 'me', t: 0 };
+        o.play('faint');
+      } else {
+        anim = { kind: 'idle', t: 0 };
+        render();
+      }
+    }
+    if (anim.kind === 'faint' && anim.t > 0.9) {
+      const foeDown = anim.who === 'foe';
+      anim = { kind: 'idle', t: 0 };
+      o.play(foeDown ? 'level' : 'bump');
+      setPhase('over', foeDown ? `${o.foe.name} svimmade! Du vann!` : `${o.petName} orkar inte mer... Ni drar er tillbaka.`);
+    }
+    drawArena(g, now);
+    requestAnimationFrame(loop);
+  };
+
   const close = (fled: boolean) => {
+    running = false;
     root.hidden = true;
     root.innerHTML = '';
     root.onclick = null;
@@ -102,35 +280,37 @@ export function openBattle(o: BattleOpts): void {
     // The tap that opened the battle ends with a click on whatever is now under the finger; ignore it.
     if (performance.now() - openedAt < 450) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>('button');
-    if (!el) return;
+    if (!el || (el as HTMLButtonElement).disabled) return;
     if (el.dataset.act === 'flee') return close(true);
     if (el.dataset.act === 'end') return close(false);
     if (el.dataset.act === 'next') {
-      question = deck.shift() ?? shuffle(QUESTIONS)[0];
+      question = deck.shift() ?? shuffle(pool)[0];
       answers = shuffle(question.a);
       picked = null;
-      hit = null;
       o.play('blip');
-      return render();
+      return setPhase('question');
     }
-    if (el.dataset.i !== undefined && picked === null) {
+    if (el.dataset.i !== undefined && phase === 'question') {
       picked = answers[Number(el.dataset.i)];
       if (picked === question.a[0]) {
         correct.push(question.id);
         foeHp -= 1;
-        hit = 'foe';
-        o.play(foeHp <= 0 ? 'level' : 'goal');
+        anim = { kind: 'attack', by: 'me', t: 0 };
+        o.play('hit');
+        setPhase('answered', `Rätt! ${o.petName} anfaller!`);
       } else {
         myHp -= 1;
-        hit = 'me';
+        anim = { kind: 'attack', by: 'foe', t: 0 };
         o.play('bump');
+        setPhase('answered', `Fel svar. ${o.foe.name} slår till! Rätt svar: ${question.a[0]}.`);
       }
-      render();
-      root.querySelector<HTMLElement>('.why')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      // Enable "next" once the attack has played out.
+      setTimeout(() => running && phase === 'answered' && render(), 1200);
     }
   };
   root.onsubmit = null;
   root.onchange = null;
   root.hidden = false;
   render();
+  requestAnimationFrame(loop);
 }
