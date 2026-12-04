@@ -19,7 +19,7 @@ export type BattleOpts = {
   /** Question pool for this world and the ids already answered right before; new ones are asked first. */
   pool: Question[];
   mastered: string[];
-  play(name: 'goal' | 'bump' | 'level' | 'blip' | 'hit' | 'faint'): void;
+  play(name: 'goal' | 'bump' | 'level' | 'blip' | 'hit' | 'faint' | 'victory'): void;
   onDone(result: BattleResult): void;
 };
 
@@ -261,7 +261,7 @@ export function openBattle(o: BattleOpts): void {
     if (anim.kind === 'faint' && anim.t > 0.9) {
       const foeDown = anim.who === 'foe';
       anim = { kind: 'idle', t: 0 };
-      o.play(foeDown ? 'level' : 'bump');
+      o.play(foeDown ? 'victory' : 'bump');
       setPhase('over', foeDown ? `${o.foe.name} svimmade! Du vann!` : `${o.petName} orkar inte mer... Ni drar er tillbaka.`);
     }
     drawArena(g, now);

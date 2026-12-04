@@ -22,7 +22,7 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
   ger monstret en träff. Efter varje svar får du en kort förklaring. Vinster ger lite XP och kunskapspoäng (se STATUS).
   Varje strid gör husdjuret hungrigare, och mat får man bara av riktiga mål.
 - **Dag och natt:** husdjuret sover mellan 21 och 7 (det vaknar bara om det finns mat i skålen). På vintern snöar det.
-- **Musik:** lugn bakgrundsmusik, går att stänga av under STATUS. På iPhone hörs den inte när telefonen står på ljudlöst.
+- **Musik:** egen låt i varje värld och en snabbare låt under strider, går att stänga av under STATUS. På iPhone hörs den inte när telefonen står på ljudlöst.
 
 Hela skärmen är spelet. Tryck på marken för att gå dit (eller håll kvar fingret och styr),
 tryck på saker eller på husdjuret för att gå fram och undersöka. Tryck var som helst för att bläddra i text.

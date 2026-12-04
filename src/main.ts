@@ -5,7 +5,7 @@ import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, toCanvas,
 import { Input } from './input';
 import { openGoals, openStatus, type MenuHost } from './menus';
 import { QUESTIONS } from './questions';
-import { playMusic, stopMusic } from './music';
+import { currentSong, playMusic, setSong, stopMusic, type SongId } from './music';
 import { resumeAudio, setSound, sfx, suspendAudio, unlockAudio } from './sfx';
 import {
   CATEGORIES,
@@ -281,6 +281,7 @@ function enterZone(id: ZoneId) {
     return say('Öknen är farlig på egen hand. Kläck ägget först, så kan ditt husdjur följa med!');
   }
   setZone(id);
+  setSong(zoneSong());
   sfx.open();
   if (id === 'desert') {
     player.place(desertExit.x + 2, desertExit.y);
@@ -303,6 +304,8 @@ function enterZone(id: ZoneId) {
 
 // ---------- battles ----------
 
+const zoneSong = (): SongId => (inGarden() ? 'garden' : 'desert');
+
 function challenge(mo: Monster) {
   const info = MONSTER_INFO[mo.kind];
   mo.m.dir = dirTo(player.tx - mo.m.tx, player.ty - mo.m.ty);
@@ -317,6 +320,7 @@ function challenge(mo: Monster) {
       menuOpen = true;
       target = null;
       startBattle(save);
+      setSong('battle');
       const look = save.pet;
       openBattle({
         petName: name(),
@@ -331,6 +335,7 @@ function challenge(mo: Monster) {
         onDone: ({ won, fled, correct }) => {
           menuOpen = false;
           input.clearPresses();
+          setSong(zoneSong());
           if (won) mo.deadUntil = performance.now() + RESPAWN_MS;
           if (fled && correct.length === 0) say(`Du och ${name()} smet undan.`);
           else enqueue(battleReward(save, correct, won, info.name));
@@ -887,6 +892,9 @@ if (new URLSearchParams(location.search).has('debug')) {
       },
       monsters,
       enterZone,
+      get song() {
+        return currentSong();
+      },
       questions: QUESTIONS,
       get zone() {
         return currentZone();
