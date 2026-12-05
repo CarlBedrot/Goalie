@@ -135,9 +135,9 @@ const GLYPHS: Record<string, string> = {
   X: '#...# #...# .#.#. ..#.. .#.#. #...# #...#',
   Y: '#...# #...# .#.#. ..#.. ..#.. ..#.. ..#..',
   Z: '##### ....# ...#. ..#.. .#... #.... #####',
-  Å: '..#.. ..... .###. #...# ##### #...# #...#',
-  Ä: '.#.#. ..... .###. #...# ##### #...# #...#',
-  Ö: '.#.#. ..... .###. #...# #...# #...# .###.',
+  Å: '..#.. .#.#. .###. #...# #...# ##### #...# #...# #...#',
+  Ä: '.#.#. ..... .###. #...# #...# ##### #...# #...# #...#',
+  Ö: '.#.#. ..... .###. #...# #...# #...# #...# #...# .###.',
   Ü: '.#.#. ..... #...# #...# #...# #...# .###.',
   É: '...#. ..#.. ##### #.... ####. #.... #####',
   '0': '.###. #...# #..## #.#.# ##..# #...# .###.',
@@ -177,10 +177,11 @@ function glyph(ch: string, color: number): HTMLCanvasElement {
   const key = ch + color;
   const hit = glyphCache.get(key);
   if (hit) return hit;
+  // Glyphs are 7 rows; Å, Ä and Ö have 2 extra rows on top for their marks, drawn above the line.
   const rows = (GLYPHS[ch] ?? GLYPHS['?']).split(' ');
   const c = document.createElement('canvas');
   c.width = 5;
-  c.height = 7;
+  c.height = rows.length;
   const g = c.getContext('2d')!;
   g.fillStyle = PALETTE[color];
   rows.forEach((r, y) => [...r].forEach((p, x) => p === '#' && g.fillRect(x, y, 1, 1)));
@@ -193,7 +194,10 @@ export function normalizeText(text: string): string {
 }
 
 export function drawText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color = 3): void {
-  [...normalizeText(text)].forEach((ch, i) => ctx.drawImage(glyph(ch, color), x + i * CHAR_W, y));
+  [...normalizeText(text)].forEach((ch, i) => {
+    const g = glyph(ch, color);
+    ctx.drawImage(g, x + i * CHAR_W, y - (g.height - 7));
+  });
 }
 
 /** Word-wrap to lines of at most maxChars, breaking long words if needed. */

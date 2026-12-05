@@ -232,7 +232,7 @@ function greet() {
     say(`${hello}! Ny dag, nya mål. ${name()} väntar på dig.`);
   }
   const m = mood(save.pet);
-  if (m === 'starving') say(`${name()} är jättehungrig! Klara ett mål och lägg bäret i skålen.`);
+  if (m === 'starving') say(`${name()} är jättehungrig! Klara ett mål och lägg maten i skålen.`);
   else if (m === 'hungry') say(`${name()} börjar bli hungrig.`);
   save.lastOpenDay = today;
   save_();
@@ -285,7 +285,7 @@ function finishEvolution(to: Look, from: Look) {
   anim = null;
   if (from.stage === 'egg') {
     say(`Ägget kläcktes! Säg hej till ${name()}!`);
-    say(`${name()} blir hungrig med tiden. Klara mål, få bär och lägg dem i skålen vid huset.`);
+    say(`${name()} blir hungrig med tiden. Varje mål du klarar blir mat i fickan. Lägg den i skålen vid huset.`);
   } else if (to.stage === 'adult' && to.form) {
     say(`${name()} utvecklades till ${lookName(to)}!`);
     say(`Det blev ${lookName(to)} för att du klarat flest mål i kategorin ${CATEGORIES[to.form].label}.`);
@@ -572,7 +572,7 @@ function patPet() {
   const m = mood(p);
   if (m === 'starving') {
     showEmote('drop');
-    say(`${name()} ser svag ut... Den behöver mat. Lägg ett bär i skålen.`);
+    say(`${name()} ser svag ut... Den behöver mat. Klara ett mål och lägg maten i skålen.`);
   } else if (m === 'hungry') {
     showEmote('bang');
     say(`${name()} kurrar i magen.`);
@@ -894,7 +894,10 @@ function drawWorld(time: number) {
   const drawPet = () => {
     const px = pet.x - cx + eggWobble;
     const py = pet.y - cy + petBob;
-    draw(ctx, petSprite(look), px, py, pet.dir === 'left');
+    // Walking: a little squash-and-stretch hop every other step.
+    const hop = pet.moving && look.stage !== 'egg' && Math.floor(time / 120) % 2 === 0;
+    if (hop) ctx.drawImage(toCanvas(petSprite(look), pet.dir === 'left'), Math.round(px - 1), Math.round(py + 2), 18, 14);
+    else draw(ctx, petSprite(look), px, py, pet.dir === 'left');
     if (save.hat && look.stage !== 'egg') draw(ctx, HAT_ART[save.hat], px + 3, py + HEAD_TOP[look.stage] - 4, pet.dir === 'left');
     if (emote && time < emote.until) draw(ctx, EMOTE[emote.name], px + 4, py - 10);
     else if (asleep) draw(ctx, EMOTE.zz, px + 9, py - 8 - (Math.floor(time / 900) % 2), false, 0);
