@@ -17,6 +17,7 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
 - **Dagens bonusmål:** ett nytt varje dag. Blir gyllene mat (gör husdjuret proppmätt) och ger dubbel XP.
 - **Svit:** klarar du minst ett mål om dagen växer sviten. 3 dagar låser upp en keps, 7 en blomkrans, 30 en krona.
 - **Dagbok:** under STATUS ser du de senaste fem veckorna, din svit och ditt rekord.
+- **Huset:** gå in genom dörren. Sängen ger husdjuret extra glädje när ni sover där på kvällen, och i bokhyllan kan du läsa på inför striderna.
 - **Öknen:** följ stigen österut ur trädgården. Husdjuret följer med, och bland dynerna strövar monster (Sandslurk, Taggis, Skorpis).
 - **Molnskogen:** västerut från Frostgrottan. Frågor om nätverk och API:er, och bossen Ovädret.
 - **Gyllene monster:** ibland dyker ett gyllene monster upp. Det glittrar och ger dubbel XP.

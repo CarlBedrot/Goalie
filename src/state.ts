@@ -78,6 +78,7 @@ export type Save = {
   seenDesert: boolean;
   seenFrost: boolean;
   seenForest: boolean;
+  seenHouse: boolean;
   /** Worlds whose boss has been beaten. */
   badges: string[];
   /** Monster book: per monster kind, how many times it was met and beaten. */
@@ -160,6 +161,7 @@ export function freshSave(now = Date.now()): Save {
     seenDesert: false,
     seenFrost: false,
     seenForest: false,
+    seenHouse: false,
     badges: [],
     dex: {},
   };

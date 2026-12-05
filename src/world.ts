@@ -5,7 +5,7 @@ import { draw } from './gfx';
 
 export const TILE = 16;
 
-export type ZoneId = 'garden' | 'desert' | 'frost' | 'forest';
+export type ZoneId = 'garden' | 'desert' | 'frost' | 'forest' | 'house';
 type Zone = { map: string[]; base: string; walk: string; edge: string };
 
 const ZONES: Record<ZoneId, Zone> = {
@@ -13,7 +13,7 @@ const ZONES: Record<ZoneId, Zone> = {
   // E exit east to the desert
   garden: {
     base: '.',
-    walk: '.,;=E',
+    walk: '.,;=ED',
     edge: '#',
     map: [
       '####################',
@@ -118,6 +118,21 @@ const ZONES: Record<ZoneId, Zone> = {
       'ZZZZZZZZZZZZZZZZZZZZZZZZ',
     ],
   },
+  // h floor  n rug  L bed  U bookshelf  P plant  X wall  Y window  M door mat (exit to the garden)
+  house: {
+    base: 'h',
+    walk: 'hnM',
+    edge: 'X',
+    map: [
+      'XXYXXXXYXX',
+      'XUUhhhhhLX',
+      'XhhhhhhhhX',
+      'XPhhnnhhhX',
+      'XhhhnnhhPX',
+      'XhhhhhhhhX',
+      'XXXXMXXXXX',
+    ],
+  },
 };
 for (const [id, z] of Object.entries(ZONES))
   z.map.forEach((row, y) => {
@@ -133,6 +148,8 @@ export function setZone(id: ZoneId): void {
 /** Exit tiles: which world they lead to, and the direction pointing into the world they're in. */
 export const EXITS: Record<string, { zone: ZoneId; to: ZoneId; inward: [number, number] }> = {
   E: { zone: 'garden', to: 'desert', inward: [-1, 0] },
+  D: { zone: 'garden', to: 'house', inward: [0, 1] },
+  M: { zone: 'house', to: 'garden', inward: [0, -1] },
   G: { zone: 'desert', to: 'garden', inward: [1, 0] },
   F: { zone: 'desert', to: 'frost', inward: [0, 1] },
   H: { zone: 'frost', to: 'desert', inward: [0, -1] },

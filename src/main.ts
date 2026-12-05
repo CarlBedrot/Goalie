@@ -68,6 +68,7 @@ const WORLD: Record<ZoneId, { scene: BattleScene; song: SongId; topic: Topic }> 
   desert: { scene: { sky: ['#f8d8a0', '#fff4d8'], ground: '#f0dca0', pad: '#e0c080', padEdge: '#b8945a' }, song: 'desert', topic: 'design' },
   frost: { scene: { sky: ['#9cc8f0', '#e8f4ff'], ground: '#eef4fb', pad: '#d0e0f0', padEdge: '#90a8c8' }, song: 'frost', topic: 'data' },
   forest: { scene: { sky: ['#a8e0c8', '#e8fff0'], ground: '#7cc890', pad: '#a8e0b0', padEdge: '#3f9a5a' }, song: 'forest', topic: 'net' },
+  house: { scene: { sky: ['#bfe4f8', '#e8f6ff'], ground: '#d8a870', pad: '#c84858', padEdge: '#8a2838' }, song: 'garden', topic: 'design' },
 };
 
 /** Beating a world's boss earns its badge. */
@@ -346,7 +347,7 @@ function openMenu(which: 'goals' | 'status') {
 
 // ---------- zones ----------
 
-const ZONE_NAMES: Record<ZoneId, string> = { garden: 'Hemträdgården', desert: 'Solsandsöknen', frost: 'Frostgrottan', forest: 'Molnskogen' };
+const ZONE_NAMES: Record<ZoneId, string> = { garden: 'Hemträdgården', desert: 'Solsandsöknen', frost: 'Frostgrottan', forest: 'Molnskogen', house: 'Ditt hus' };
 const FADE = 0.35;
 /** A world change in progress: fade out, swap, fade in. */
 let travel: { to: ZoneId; t: number; swapped: boolean } | null = null;
@@ -356,7 +357,7 @@ let banner: { text: string; t: number } | null = null;
 /** Walk off the edge of a world: fade to black, change world, fade back in. */
 function startTravel(id: ZoneId) {
   target = null;
-  if (inGarden() && save.pet.stage === 'egg') {
+  if (inGarden() && save.pet.stage === 'egg' && id !== 'house') {
     player.place(gardenExit.x - 1, gardenExit.y);
     player.dir = 'left';
     return say('Öknen är farlig på egen hand. Kläck ägget först, så kan ditt husdjur följa med!');
@@ -377,16 +378,43 @@ function updateTravel(dt: number) {
   return true;
 }
 
+let eggSpot: [number, number] = [5, 5];
+/** Last night the pet slept in the bed (a date key), so the joy bonus is once per night. */
+let lastBedNight = '';
+
+function useBed() {
+  const p = save.pet;
+  if (!isNight()) return say('Sängen är bäddad och ser mysig ut. Kom tillbaka på kvällen och sov.');
+  if (p.stage === 'egg') return say('Du stoppar om dig och drömmer om vad som finns i ägget. God natt!');
+  const night = dayKey(new Date(Date.now() - 12 * 3600_000));
+  if (lastBedNight !== night) {
+    lastBedNight = night;
+    p.joy = Math.min(100, p.joy + 10);
+    save_();
+  }
+  showEmote('zz', 3);
+  say(`Du och ${name()} kryper ner i sängen. ${name()} ser jättenöjd ut. God natt!`);
+}
+
 function enterZone(id: ZoneId) {
   target = null;
-  if (id !== 'garden' && save.pet.stage === 'egg') return startTravel(id);
+  if (id !== 'garden' && id !== 'house' && save.pet.stage === 'egg') return startTravel(id);
+  const egg = save.pet.stage === 'egg';
+  // The egg stays where it lies in the garden while you visit the house.
+  if (egg && currentZone() === 'garden') eggSpot = [pet.tx, pet.ty];
   const from = currentZone();
   setZone(id);
   setSong(zoneSong());
   banner = { text: ZONE_NAMES[id], t: 0 };
   const a = arrival(id, from === id ? 'garden' : from);
   player.place(...a.player);
-  pet.place(...a.pet);
+  if (egg) pet.place(...(id === 'garden' ? eggSpot : a.pet));
+  else pet.place(...a.pet);
+  if (id === 'house' && !save.seenHouse) {
+    save.seenHouse = true;
+    save_();
+    say('Välkommen hem! Här inne finns en säng att sova i och en bokhylla full av kunskap.');
+  }
   player.dir = pet.dir = a.dir;
   for (const mo of here()) spawn(mo);
   if (id === 'frost' && !save.seenFrost) {
@@ -539,7 +567,21 @@ function interactAt(x: number, y: number) {
     case 'S':
       return openMenu('goals');
     case 'D':
-      return say('Dörren är låst. Huset öppnar i en senare version!');
+      return startTravel('house');
+    case 'L':
+      return useBed();
+    case 'U': {
+      // The bookshelf: read up on a random question, with its answer.
+      const q = ALL_QUESTIONS[Math.floor(Math.random() * ALL_QUESTIONS.length)];
+      say(`Du bläddrar i en bok. "${q.q}"`);
+      return say(`Svaret: ${q.a[0]}. ${q.why}`);
+    }
+    case 'P':
+      return say('En krukväxt. Den verkar trivas.');
+    case 'X':
+      return say(inGarden() ? 'Ditt lilla hus.' : 'Väggen är tapetserad i ett varmt mönster.');
+    case 'Y':
+      return say(isNight() ? 'Ute är det mörkt. Stjärnorna lyser.' : 'Solen skiner in genom fönstret.');
     case 'N':
       return say('Genom fönstret ser du ett mysigt litet rum.');
     case 'R':
@@ -648,7 +690,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 const blockedByPet = (x: number, y: number) => (inGarden() && x === pet.tx && y === pet.ty) || !!monsterAt(x, y);
 /** For the pet and monsters: not onto the player, another creature, or a zone exit. */
 const blockedByPlayer = (x: number, y: number) =>
-  (x === player.tx && y === player.ty) || 'EGFHJK'.includes(tileAt(x, y)) || !!monsterAt(x, y);
+  (x === player.tx && y === player.ty) || 'EGFHJKDM'.includes(tileAt(x, y)) || !!monsterAt(x, y);
 const adjacent = (ax: number, ay: number, bx: number, by: number) => Math.abs(ax - bx) + Math.abs(ay - by) === 1;
 
 /** One step of tap-to-move. Called whenever the player is standing still. */
@@ -865,7 +907,8 @@ function drawWorld(time: number) {
 
   // Night: dim the world; the characters stay lit so they're easy to see.
   const night = isNight();
-  if (night) {
+  // Lights are on indoors.
+  if (night && currentZone() !== 'house') {
     ctx.globalAlpha = 0.5;
     rect(ctx, 0, 0, VW, VH, '#1a2050');
     ctx.globalAlpha = 1;
@@ -892,6 +935,7 @@ function drawWorld(time: number) {
   }
 
   const drawPet = () => {
+    if (look.stage === 'egg' && !inGarden()) return;
     const px = pet.x - cx + eggWobble;
     const py = pet.y - cy + petBob;
     // Walking: a little squash-and-stretch hop every other step.
