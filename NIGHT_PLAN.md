@@ -30,7 +30,7 @@ Inga nya hemligheter, ingen force-push.
       skakande skärm, monstrens egna anfallsnamn, EXP-mätare som fylls efter vinst.
 - [x] 6. Ny värld: Molnskogen (grönskande, västerut eller via grottan) med frågor om nätverk och API:er,
       och en bossfiende med fler liv. Ett märke per värld som man får av bossen, visas under STATUS.
-- [ ] 7. Monsterbok: vilka monster man sett och besegrat, med bild, under STATUS.
+- [x] 7. Monsterbok: vilka monster man sett och besegrat, med bild, under STATUS.
 - [ ] 8. Variation: sällsynta guldfärgade monster som ger extra, monster som dyker upp oftare på natten, fler vandringsmönster.
 - [ ] 9. Putsning: gånganimation för husdjuret, balansering (XP, hunger), prestanda på telefon, texter.
 - [ ] 10. Morgonrapport: `MORNING_REPORT.md` med vad som byggts under natten, hur man hittar det i spelet, och kända brister.
@@ -44,3 +44,4 @@ Inga nya hemligheter, ingen force-push.
 - 00:55 – Punkt 4 klar: Frostgrottan norr om öknen (snö, is, kristaller, snögubbe), monstren Frostis, Pingla och Istroll (nivå 10–15), egen speldosemelodi, 22 frågor om databaser och cache. Utgångarna är nu en tabell (`EXITS`) så fler världar blir enkla att koppla ihop. Test: `tests/frost.cjs`.
 - 01:35 – Punkt 5 klar: anfallsnamn (husdjuret efter form, t.ex. TANKEBLIXT; monstren egna, t.ex. FROSTVRÅL), kritisk träff med dubbel skada vid svar inom 8 s med vit blixt och kraftigare skak, skakande arena vid varje träff, meddelanden som skrivs ut bokstav för bokstav, EXP-mätare som fylls efter striden. `tests/battle.cjs` kontrollerar kritiska och vanliga träffar.
 - 02:40 – Punkt 6 klar: Molnskogen väster om Frostgrottan (mossa, svampar, en bäck med bro), monstren Svampis och Kvist samt bossen Ovädret (6 liv, nivå 22), egen glad låt, 20 frågor om nätverk och API:er. Varje värld har nu en boss (Skorpis, Istroll, Ovädret) som ger ett märke: Sandmärket, Frostmärket, Molnmärket, som visas under STATUS. Test: `tests/forest.cjs`.
+- 03:30 – Punkt 7 klar: Monsterbok under STATUS med alla 9 monster, siluett och ??? tills man mött dem, värld, boss-markering och antal segrar (`save.dex`). Kontrolleras i `tests/forest.cjs`.

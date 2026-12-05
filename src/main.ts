@@ -27,6 +27,7 @@ import {
   xpForLevel,
   petHearts,
   startBattle,
+  recordMonster,
   type GameEvent,
   type Look,
 } from './state';
@@ -267,6 +268,14 @@ const host: MenuHost = {
   play: (n) => sfx[n](),
   setSound,
   setMusic: (on) => (on ? playMusic() : stopMusic()),
+  monsters: () =>
+    (Object.keys(MONSTER_INFO) as MonsterKind[]).map((kind) => ({
+      kind,
+      name: MONSTER_INFO[kind].name,
+      world: ZONE_NAMES[monsters.find((mo) => mo.kind === kind)!.zone],
+      boss: !!MONSTER_INFO[kind].boss,
+      sprite: MONSTER_ART[kind],
+    })),
   reset: () => {
     const { goals, sound, music } = save;
     save = freshSave();
@@ -391,6 +400,7 @@ function challenge(mo: Monster) {
       menuOpen = true;
       target = null;
       startBattle(save);
+      recordMonster(save, mo.kind, false);
       setSong('battle');
       const look = save.pet;
       openBattle({
@@ -410,6 +420,7 @@ function challenge(mo: Monster) {
           input.clearPresses();
           setSong(zoneSong());
           if (won) mo.deadUntil = performance.now() + RESPAWN_MS;
+          if (won) recordMonster(save, mo.kind, true);
           const badge = BADGES[mo.zone];
           if (won && info.boss && badge && !save.badges.includes(mo.zone)) {
             save.badges.push(mo.zone);

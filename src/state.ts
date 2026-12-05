@@ -80,6 +80,8 @@ export type Save = {
   seenForest: boolean;
   /** Worlds whose boss has been beaten. */
   badges: string[];
+  /** Monster book: per monster kind, how many times it was met and beaten. */
+  dex: Record<string, { seen: number; beaten: number }>;
 };
 
 // ---------- streak rewards ----------
@@ -159,6 +161,7 @@ export function freshSave(now = Date.now()): Save {
     seenFrost: false,
     seenForest: false,
     badges: [],
+    dex: {},
   };
 }
 
@@ -455,4 +458,11 @@ export function battleReward(s: Save, correctIds: string[], won: boolean, foe: s
   if (after > before) events.push({ kind: 'msg', text: `${p.name} nådde nivå ${after}!`, sfx: 'level' });
   events.push(...checkEvolution(s));
   return events;
+}
+
+/** Note a monster in the monster book. */
+export function recordMonster(s: Save, kind: string, beaten: boolean): void {
+  const e = (s.dex[kind] ??= { seen: 0, beaten: 0 });
+  if (beaten) e.beaten += 1;
+  else e.seen += 1;
 }

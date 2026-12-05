@@ -2,7 +2,7 @@
 // Text input is much nicer in HTML than on the pixel screen, so these are regular elements.
 
 import { HAT_ART, HEAD_TOP, petSprite } from './art';
-import { toCanvas } from './gfx';
+import { toCanvas, type Sprite } from './gfx';
 import { pushSupport, subscribe, testNotification } from './push';
 import { ALL_QUESTIONS } from './questions';
 import {
@@ -40,6 +40,8 @@ export type MenuHost = {
   setMusic(on: boolean): void;
   reset(): void;
   onClose(): void;
+  /** Every monster in the game, in world order, for the monster book. */
+  monsters(): { kind: string; name: string; world: string; boss: boolean; sprite: Sprite }[];
 };
 
 const root = document.getElementById('menu')!;
@@ -294,6 +296,22 @@ export function openStatus(h: MenuHost): void {
             (c) => `<dt>${CATEGORIES[c].label}</dt><dd>${meter(p.points[c], Math.max(1, totalPoints))} <small>${p.points[c]}</small></dd>`,
           ).join('')}
         </dl>
+        ${(() => {
+          const all = h.monsters();
+          const known = all.filter((mo) => s.dex[mo.kind]?.seen).length;
+          return `<h3>Monsterbok · ${known}/${all.length}</h3>
+        <div class="dex">${all
+          .map((mo, i) => {
+            const e = s.dex[mo.kind];
+            return `<div class="dex-card${e?.seen ? '' : ' unknown'}">
+              <canvas data-dex="${i}" width="16" height="16" aria-hidden="true"></canvas>
+              <b>${e?.seen ? esc(mo.name) : '???'}</b>
+              <small>${esc(mo.world)}${mo.boss ? ' · boss' : ''}</small>
+              <small>${e?.seen ? `Besegrad ${e.beaten} ${e.beaten === 1 ? 'gång' : 'gånger'}` : 'Inte mött än'}</small>
+            </div>`;
+          })
+          .join('')}</div>`;
+        })()}
         <h3>Dagbok</h3>
         ${calendar(s)}
         <h3>Hattar</h3>
@@ -313,6 +331,12 @@ export function openStatus(h: MenuHost): void {
           armed === 'reset' ? 'Säker? Husdjuret försvinner, målen sparas. Tryck igen.' : 'Börja om med ett nytt ägg'
         }</button>
       </section>`);
+    const all = h.monsters();
+    for (const c of root.querySelectorAll<HTMLCanvasElement>('canvas[data-dex]')) {
+      const mo = all[Number(c.dataset.dex)];
+      // Unknown monsters are shown as a dark silhouette.
+      c.getContext('2d')!.drawImage(toCanvas(mo.sprite, false, s.dex[mo.kind]?.seen ? -1 : 3), 0, 0);
+    }
     const portrait = root.querySelector<HTMLCanvasElement>('.portrait');
     const g = portrait?.getContext('2d');
     if (g) {

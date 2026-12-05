@@ -693,3 +693,37 @@ button {
   border-style: dashed;
   opacity: 0.5;
 }
+
+/* ---------- monster book ---------- */
+
+.dex {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.dex-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border: 2px solid var(--c3);
+  background: #fff;
+  text-align: center;
+}
+.dex-card canvas {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+.dex-card b {
+  font-size: 12px;
+}
+.dex-card small {
+  font-size: 10px;
+  color: var(--c2);
+}
+.dex-card.unknown {
+  background: var(--c1);
+  opacity: 0.8;
+}

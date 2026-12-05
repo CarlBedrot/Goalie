@@ -20,7 +20,7 @@ Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `p
 - `src/battle.ts` – battle scene (pixel arena canvas + DOM message box); `src/questions.ts` – questions per topic (`QUESTIONS` design, `DATA_QUESTIONS` databases/cache, `NET_QUESTIONS` networks/APIs; first answer is the correct one, shuffled on display). `WORLD` in main.ts gives each world its battle backdrop, song and topic.
 - `src/art.ts` – all pixel art as strings; each character maps to a colour through the sprite's palette, unknown characters are transparent. Placeholder art, meant to be replaced.
 - `src/gfx.ts` – sprite parsing/patching/caching and the 5x7 bitmap font.
-- `src/menus.ts` – goals (START) and status (SELECT) overlays.
+- `src/menus.ts` – goals (START) and status (SELECT) overlays; the status view has badges, knowledge, monster book (`save.dex`, filled by `recordMonster`), diary and hats.
 - `src/input.ts` – keyboard controls (touch lives in main.ts). `src/sfx.ts` – Web Audio beeps and the shared AudioContext.
 - `src/music.ts` – procedural songs per world plus battle music (`SONGS`, `setSong` crossfades; look-ahead scheduler, noise drums). Audio can only start from a user gesture (`onGesture` in main.ts).
 - `src/push.ts` – Web Push subscribe flow (VAPID public key). `scripts/send-reminder.mjs` + `.github/workflows/reminders.yml` send scheduled reminders using the repo secrets `VAPID_PRIVATE_KEY` and `PUSH_SUBSCRIPTION`. Push handlers live in `public/sw.js`.
