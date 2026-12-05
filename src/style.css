@@ -727,3 +727,7 @@ button {
   background: var(--c1);
   opacity: 0.8;
 }
+.dex-card .gold {
+  color: #b07a18;
+  font-weight: 700;
+}

@@ -1,7 +1,7 @@
 import './style.css';
 import { BOWL, EMOTE, HAT_ART, HEAD_TOP, ICON, MONSTER_ART, STREAM_FRAMES, TRAINER, WATER_FRAMES, petSprite, type EmoteName, type MonsterKind } from './art';
 import { openBattle, type BattleScene } from './battle';
-import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, toCanvas, wrap } from './gfx';
+import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, tint, toCanvas, wrap } from './gfx';
 import { Input } from './input';
 import { openGoals, openStatus, type MenuHost } from './menus';
 import { ALL_QUESTIONS, poolFor, type Topic } from './questions';
@@ -73,17 +73,32 @@ const WORLD: Record<ZoneId, { scene: BattleScene; song: SongId; topic: Topic }> 
 /** Beating a world's boss earns its badge. */
 const BADGES: Partial<Record<ZoneId, string>> = { desert: 'Sandmärket', frost: 'Frostmärket', forest: 'Molnmärket' };
 
-type Monster = { kind: MonsterKind; zone: ZoneId; m: Mover; home: [number, number]; deadUntil: number; wait: number };
-const MONSTER_INFO: Record<MonsterKind, { name: string; hearts: number; level: number; move: string; boss?: boolean }> = {
-  slurk: { name: 'Sandslurk', hearts: 2, level: 3, move: 'SANDSPRUT' },
-  taggis: { name: 'Taggis', hearts: 3, level: 5, move: 'TAGGREGN' },
-  skorpis: { name: 'Skorpis', hearts: 4, level: 8, move: 'GYLLENE STICK', boss: true },
-  frostis: { name: 'Frostis', hearts: 3, level: 10, move: 'ISVIND' },
-  pingla: { name: 'Pingla', hearts: 4, level: 12, move: 'SNÖBOLLSKAST' },
-  istroll: { name: 'Istroll', hearts: 5, level: 15, move: 'FROSTVRÅL', boss: true },
-  svampis: { name: 'Svampis', hearts: 4, level: 16, move: 'SPORMOLN' },
-  kvist: { name: 'Kvist', hearts: 4, level: 18, move: 'KVISTPISK' },
-  ovader: { name: 'Ovädret', hearts: 6, level: 22, move: 'ÅSKKNALL', boss: true },
+type Monster = {
+  kind: MonsterKind;
+  zone: ZoneId;
+  m: Mover;
+  home: [number, number];
+  deadUntil: number;
+  wait: number;
+  /** A rare golden variant: double XP. Rolled each time the monster appears. */
+  gold: boolean;
+  /** Only out between 21 and 7. */
+  nightOnly: boolean;
+};
+/** How monsters move: wander at random, come closer, keep away, or mostly stand still. */
+type MonsterMood = 'wander' | 'curious' | 'shy' | 'still';
+const GOLD_CHANCE = 1 / 12;
+const GOLD_RAMP = ['#6a4a10', '#b07a18', '#e8b830', '#fff0a0'];
+const MONSTER_INFO: Record<MonsterKind, { name: string; hearts: number; level: number; move: string; mood: MonsterMood; boss?: boolean }> = {
+  slurk: { name: 'Sandslurk', hearts: 2, level: 3, move: 'SANDSPRUT', mood: 'curious' },
+  taggis: { name: 'Taggis', hearts: 3, level: 5, move: 'TAGGREGN', mood: 'still' },
+  skorpis: { name: 'Skorpis', hearts: 4, level: 8, move: 'GYLLENE STICK', mood: 'wander', boss: true },
+  frostis: { name: 'Frostis', hearts: 3, level: 10, move: 'ISVIND', mood: 'wander' },
+  pingla: { name: 'Pingla', hearts: 4, level: 12, move: 'SNÖBOLLSKAST', mood: 'shy' },
+  istroll: { name: 'Istroll', hearts: 5, level: 15, move: 'FROSTVRÅL', mood: 'still', boss: true },
+  svampis: { name: 'Svampis', hearts: 4, level: 16, move: 'SPORMOLN', mood: 'still' },
+  kvist: { name: 'Kvist', hearts: 4, level: 18, move: 'KVISTPISK', mood: 'shy' },
+  ovader: { name: 'Ovädret', hearts: 6, level: 22, move: 'ÅSKKNALL', mood: 'wander', boss: true },
 };
 const RESPAWN_MS = 90_000;
 const monsters: Monster[] = (
@@ -101,11 +116,34 @@ const monsters: Monster[] = (
     ['kvist', 'forest', 18, 4],
     ['kvist', 'forest', 4, 11],
     ['ovader', 'forest', 20, 13],
-  ] as [MonsterKind, ZoneId, number, number][]
-).map(([kind, zone, x, y]) => ({ kind, zone, m: new Mover(x, y), home: [x, y], deadUntil: 0, wait: 1 + Math.random() * 3 }));
+    // Night owls: only out between 21 and 7.
+    ['slurk', 'desert', 19, 16, true],
+    ['frostis', 'frost', 18, 15, true],
+    ['kvist', 'forest', 15, 3, true],
+  ] as [MonsterKind, ZoneId, number, number, boolean?][]
+).map(([kind, zone, x, y, nightOnly]) => ({
+  kind,
+  zone,
+  m: new Mover(x, y),
+  home: [x, y],
+  deadUntil: 0,
+  wait: 1 + Math.random() * 3,
+  gold: false,
+  nightOnly: !!nightOnly,
+}));
+const GOLD_ART = Object.fromEntries(
+  (Object.keys(MONSTER_ART) as MonsterKind[]).map((k) => [k, tint(MONSTER_ART[k], GOLD_RAMP)]),
+) as Record<MonsterKind, ReturnType<typeof tint>>;
+
+/** Put a monster at home and roll whether it is golden this time (bosses never are). */
+function spawn(mo: Monster) {
+  mo.deadUntil = 0;
+  mo.m.place(...mo.home);
+  mo.gold = !MONSTER_INFO[mo.kind].boss && Math.random() < GOLD_CHANCE;
+}
 const alive = (mo: Monster) => performance.now() >= mo.deadUntil;
 /** Living monsters in the world the player is in. */
-const here = () => monsters.filter((mo) => mo.zone === currentZone() && alive(mo));
+const here = () => monsters.filter((mo) => mo.zone === currentZone() && alive(mo) && (!mo.nightOnly || isNight()));
 const monsterAt = (x: number, y: number) => here().find((mo) => mo.m.tx === x && mo.m.ty === y);
 const EVOLVE_SECONDS = 3.2;
 const HUD_H = 11;
@@ -350,7 +388,7 @@ function enterZone(id: ZoneId) {
   player.place(...a.player);
   pet.place(...a.pet);
   player.dir = pet.dir = a.dir;
-  for (const mo of here()) mo.m.place(...mo.home);
+  for (const mo of here()) spawn(mo);
   if (id === 'frost' && !save.seenFrost) {
     save.seenFrost = true;
     save_();
@@ -393,6 +431,7 @@ function challenge(mo: Monster) {
     return say(`${name()} är för hungrig för att slåss. Klara ett mål och mata den först!`);
   }
   sfx.open();
+  if (mo.gold) say(`Wow, en gyllene ${info.name}! Den är sällsynt och ger dubbel XP.`);
   if (info.boss) say(`Bossen ${info.name} reser sig! ${info.hearts} liv och nivå ${info.level}. ${BADGES[mo.zone] && !save.badges.includes(mo.zone) ? `Vinn för att få ${BADGES[mo.zone]}!` : ''}`);
   queue.push({
     kind: 'call',
@@ -408,9 +447,16 @@ function challenge(mo: Monster) {
         petLevel: levelOf(save.pet.xp),
         petXp: { now: save.pet.xp, levelStart: xpForLevel(levelOf(save.pet.xp)), levelEnd: xpForLevel(levelOf(save.pet.xp) + 1) },
         petMove: petMove(),
+        xpMultiplier: mo.gold ? 2 : 1,
         petHearts: petHearts(save.pet),
         petLayers: [[petSprite(look), 0, 0], ...(save.hat ? [[HAT_ART[save.hat], 3, HEAD_TOP[look.stage] - 4] as [typeof HAT_ART.cap, number, number]] : [])],
-        foe: { name: info.name, level: info.level, sprite: MONSTER_ART[mo.kind], hearts: info.hearts, move: info.move },
+        foe: {
+          name: mo.gold ? `Gyllene ${info.name}` : info.name,
+          level: info.level,
+          sprite: (mo.gold ? GOLD_ART : MONSTER_ART)[mo.kind],
+          hearts: info.hearts,
+          move: info.move,
+        },
         scene: WORLD[currentZone()].scene,
         pool: poolFor(WORLD[currentZone()].topic),
         mastered: save.know.mastered,
@@ -420,7 +466,7 @@ function challenge(mo: Monster) {
           input.clearPresses();
           setSong(zoneSong());
           if (won) mo.deadUntil = performance.now() + RESPAWN_MS;
-          if (won) recordMonster(save, mo.kind, true);
+          if (won) recordMonster(save, mo.kind, true, mo.gold);
           const badge = BADGES[mo.zone];
           if (won && info.boss && badge && !save.badges.includes(mo.zone)) {
             save.badges.push(mo.zone);
@@ -428,7 +474,7 @@ function challenge(mo: Monster) {
             say(`Du fick ${badge}! Det syns under STATUS. ${save.badges.length === Object.keys(BADGES).length ? 'Du har alla märken. Du är en riktig systemdesigner!' : ''}`);
           }
           if (fled && correct.length === 0) say(`Du och ${name()} smet undan.`);
-          else enqueue(battleReward(save, correct, won, info.name));
+          else enqueue(battleReward(save, correct, won, mo.gold ? `gyllene ${info.name}` : info.name, mo.gold ? 2 : 1));
           save_();
         },
       });
@@ -647,17 +693,22 @@ function updateMonsters(dt: number) {
   if (inGarden()) return;
   const blocked = (x: number, y: number) => blockedByPlayer(x, y) || (x === pet.tx && y === pet.ty);
   for (const mo of here()) {
-    if (mo.deadUntil) {
-      mo.deadUntil = 0; // back after a defeat
-      mo.m.place(...mo.home);
-    }
+    if (mo.deadUntil) spawn(mo); // back after a defeat
     mo.m.update(dt, 2);
     if (mo.m.moving || (target?.kind === 'monster' && target.mo === mo)) continue;
     mo.wait -= dt;
     if (mo.wait > 0) continue;
-    mo.wait = 1.2 + Math.random() * 3;
+    const mood = MONSTER_INFO[mo.kind].mood;
+    // Monsters are livelier at night.
+    const pace = isNight() ? 0.5 : 1;
+    mo.wait = (mood === 'still' ? 4 + Math.random() * 5 : 1.2 + Math.random() * 3) * pace;
     const dirs = ['up', 'down', 'left', 'right'] as const;
-    const d = dirs[Math.floor(Math.random() * 4)];
+    const dx = player.tx - mo.m.tx;
+    const dy = player.ty - mo.m.ty;
+    const near = Math.abs(dx) + Math.abs(dy);
+    let d: (typeof dirs)[number] = dirs[Math.floor(Math.random() * 4)];
+    if (mood === 'curious' && near <= 5 && near > 1) d = dirTo(dx, dy);
+    else if (mood === 'shy' && near <= 3) d = dirTo(-dx, -dy);
     // Stay within a few tiles of home so they are easy to find again.
     const [hx, hy] = mo.home;
     const far = (x: number, y: number) => Math.abs(x - hx) + Math.abs(y - hy) > 3;
@@ -829,7 +880,15 @@ function drawWorld(time: number) {
 
   for (const mo of here()) {
     const bob = mo.m.moving ? Math.floor(time / 140) % 2 : Math.floor((time + mo.home[0] * 97) / 600) % 2;
-    draw(ctx, MONSTER_ART[mo.kind], mo.m.x - cx, mo.m.y - cy + bob, mo.m.dir === 'right');
+    draw(ctx, (mo.gold ? GOLD_ART : MONSTER_ART)[mo.kind], mo.m.x - cx, mo.m.y - cy + bob, mo.m.dir === 'right');
+    if (mo.gold) {
+      // Sparkles that hop around a golden monster.
+      const k = Math.floor(time / 180);
+      for (let i = 0; i < 2; i++) {
+        const a = ((k + i * 5) % 8) * (Math.PI / 4);
+        rect(ctx, mo.m.x - cx + 8 + Math.round(Math.cos(a) * 10), mo.m.y - cy + 8 + Math.round(Math.sin(a) * 10), 1, 1, '#ffffff');
+      }
+    }
   }
 
   const drawPet = () => {
@@ -1020,6 +1079,7 @@ if (new URLSearchParams(location.search).has('debug')) {
         return !!(box || anim || queue.length || menuOpen);
       },
       monsters,
+      here,
       enterZone,
       get travel() {
         return travel;

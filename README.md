@@ -19,6 +19,8 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
 - **Dagbok:** under STATUS ser du de senaste fem veckorna, din svit och ditt rekord.
 - **Öknen:** följ stigen österut ur trädgården. Husdjuret följer med, och bland dynerna strövar monster (Sandslurk, Taggis, Skorpis).
 - **Molnskogen:** västerut från Frostgrottan. Frågor om nätverk och API:er, och bossen Ovädret.
+- **Gyllene monster:** ibland dyker ett gyllene monster upp. Det glittrar och ger dubbel XP.
+- **På natten** är monstren livligare, och i varje värld dyker ett extra monster upp.
 - **Monsterbok:** under STATUS ser du alla monster. De du inte mött än är svarta siluetter.
 - **Bossar och märken:** varje värld har en boss (Skorpis, Istroll, Ovädret). Första vinsten ger världens märke, som syns under STATUS.
 - **Frostgrottan:** norrut från öknen. Starkare monster (Frostis, Pingla, Istroll) och frågor om databaser och cache.

@@ -308,6 +308,7 @@ export function openStatus(h: MenuHost): void {
               <b>${e?.seen ? esc(mo.name) : '???'}</b>
               <small>${esc(mo.world)}${mo.boss ? ' · boss' : ''}</small>
               <small>${e?.seen ? `Besegrad ${e.beaten} ${e.beaten === 1 ? 'gång' : 'gånger'}` : 'Inte mött än'}</small>
+              ${e?.gold ? `<small class="gold">★ gyllene x${e.gold}</small>` : ''}
             </div>`;
           })
           .join('')}</div>`;

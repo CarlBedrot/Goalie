@@ -81,7 +81,7 @@ export type Save = {
   /** Worlds whose boss has been beaten. */
   badges: string[];
   /** Monster book: per monster kind, how many times it was met and beaten. */
-  dex: Record<string, { seen: number; beaten: number }>;
+  dex: Record<string, { seen: number; beaten: number; gold?: number }>;
 };
 
 // ---------- streak rewards ----------
@@ -438,10 +438,10 @@ export function startBattle(s: Save): void {
 }
 
 /** Book-keeping after a battle: knowledge points, a little XP (1 per right answer, +3 for a win), growth. */
-export function battleReward(s: Save, correctIds: string[], won: boolean, foe: string): GameEvent[] {
+export function battleReward(s: Save, correctIds: string[], won: boolean, foe: string, multiplier = 1): GameEvent[] {
   const p = s.pet;
   const before = levelOf(p.xp);
-  const gain = correctIds.length + (won ? 3 : 0);
+  const gain = (correctIds.length + (won ? 3 : 0)) * multiplier;
   s.know.points += correctIds.length;
   for (const id of correctIds) if (!s.know.mastered.includes(id)) s.know.mastered.push(id);
   if (won) {
@@ -461,8 +461,9 @@ export function battleReward(s: Save, correctIds: string[], won: boolean, foe: s
 }
 
 /** Note a monster in the monster book. */
-export function recordMonster(s: Save, kind: string, beaten: boolean): void {
+export function recordMonster(s: Save, kind: string, beaten: boolean, gold = false): void {
   const e = (s.dex[kind] ??= { seen: 0, beaten: 0 });
   if (beaten) e.beaten += 1;
   else e.seen += 1;
+  if (beaten && gold) e.gold = (e.gold ?? 0) + 1;
 }

@@ -53,6 +53,16 @@ export function patch(base: Sprite, ...patches: [x: number, y: number, rows: str
   return { ...base, px };
 }
 
+/** Recolour a sprite through a ramp (dark to light) by each pixel's brightness, e.g. for golden variants. */
+export function tint(s: Sprite, ramp: string[]): Sprite {
+  const lum = (css: string) => {
+    const n = parseInt(css.slice(1, 7), 16);
+    return (0.3 * ((n >> 16) & 255) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
+  };
+  const px = s.px.map((v) => (v < 0 ? v : colorId(ramp[Math.min(ramp.length - 1, Math.floor(lum(COLORS[v]) * ramp.length))])));
+  return { ...s, px };
+}
+
 /** Rotate every row left by n pixels (used to animate water). */
 export function shift(s: Sprite, n: number): Sprite {
   const px = new Int16Array(s.px.length);

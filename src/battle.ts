@@ -16,6 +16,8 @@ export type BattleOpts = {
   petXp: { now: number; levelStart: number; levelEnd: number };
   /** Names of the attacks: the pet's depends on its form, the monster's on its kind. */
   petMove: string;
+  /** XP multiplier for this battle (golden monsters give double). */
+  xpMultiplier?: number;
   /** Sprites to stack for the pet: [sprite, x, y] in sprite pixels (the pet, then its hat). */
   petLayers: [Sprite, number, number][];
   foe: { name: string; level: number; sprite: Sprite; hearts: number; move: string };
@@ -312,7 +314,7 @@ export function openBattle(o: BattleOpts): void {
       anim = { kind: 'idle', t: 0 };
       o.play(foeDown ? 'victory' : 'bump');
       // Same formula as battleReward: 1 XP per right answer, +3 for a win.
-      const gain = correct.length + (foeDown ? 3 : 0);
+      const gain = (correct.length + (foeDown ? 3 : 0)) * (o.xpMultiplier ?? 1);
       expTarget = xpFrac(o.petXp.now + gain);
       setPhase(
         'over',
