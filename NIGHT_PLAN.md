@@ -33,6 +33,9 @@ Inga nya hemligheter, ingen force-push.
 - [x] 7. Monsterbok: vilka monster man sett och besegrat, med bild, under STATUS.
 - [x] 8. Variation: sällsynta guldfärgade monster som ger extra, monster som dyker upp oftare på natten, fler vandringsmönster.
 - [x] 9. Putsning: gånganimation för husdjuret, balansering (XP, hunger), prestanda på telefon, texter.
+- [ ] 11. (extra) Huset går att gå in i: ett litet rum med säng och saker, där husdjuret kan sova. Dörren i trädgården leder dit.
+- [ ] 12. (extra) Repetition: frågor man svarat fel på kommer tillbaka oftare. En träningsdocka i trädgården för att öva utan att det kostar hunger (och utan XP).
+- [ ] 13. (extra) Världskarta under STATUS som visar världarna, vilka man besökt och var bossarna finns.
 - [ ] 10. Morgonrapport: `MORNING_REPORT.md` med vad som byggts under natten, hur man hittar det i spelet, och kända brister.
       Ta sedan bort den schemalagda körningen "Goalie nattbygge".
 
@@ -47,3 +50,4 @@ Inga nya hemligheter, ingen force-push.
 - 03:30 – Punkt 7 klar: Monsterbok under STATUS med alla 9 monster, siluett och ??? tills man mött dem, värld, boss-markering och antal segrar (`save.dex`). Kontrolleras i `tests/forest.cjs`.
 - 03:45 – Punkt 8 klar: gyllene monster (1 på 12 vid varje framträdande, aldrig bossar) med gnistor, dubbel XP och stjärnmarkering i monsterboken; ett extra nattmonster per värld (21–07) och livligare monster på natten; personligheter: nyfikna kommer närmare, blyga håller avstånd, stillsamma står mest still. Test: `tests/variety.cjs`.
 - 04:35 – Punkt 9 klar: husdjuret hoppar (squash and stretch) när det går; Å, Ä och Ö ritas i full storlek med prickar/ring ovanför raden i stället för som små bokstäver; gamla texter som pratade om bär säger nu att maten kommer från målen. Balans: strider ger 4–7 XP (ett mål ger 10) och kostar 8 hunger, så målen är fortfarande det som driver spelet, lämnad som den är.
+- 04:40 – Punkterna 1–9 klara med drygt två timmar kvar, så tre extrapunkter (11–13) lades till före morgonrapporten.
