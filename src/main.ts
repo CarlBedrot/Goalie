@@ -24,6 +24,7 @@ import {
   regularDoneCount,
   WAKE_AT,
   battleReward,
+  xpForLevel,
   petHearts,
   startBattle,
   type GameEvent,
@@ -68,13 +69,13 @@ const WORLD: Record<ZoneId, { scene: BattleScene; song: SongId; topic: Topic }> 
 };
 
 type Monster = { kind: MonsterKind; zone: ZoneId; m: Mover; home: [number, number]; deadUntil: number; wait: number };
-const MONSTER_INFO: Record<MonsterKind, { name: string; hearts: number; level: number }> = {
-  slurk: { name: 'Sandslurk', hearts: 2, level: 3 },
-  taggis: { name: 'Taggis', hearts: 3, level: 5 },
-  skorpis: { name: 'Skorpis', hearts: 4, level: 8 },
-  frostis: { name: 'Frostis', hearts: 3, level: 10 },
-  pingla: { name: 'Pingla', hearts: 4, level: 12 },
-  istroll: { name: 'Istroll', hearts: 5, level: 15 },
+const MONSTER_INFO: Record<MonsterKind, { name: string; hearts: number; level: number; move: string }> = {
+  slurk: { name: 'Sandslurk', hearts: 2, level: 3, move: 'SANDSPRUT' },
+  taggis: { name: 'Taggis', hearts: 3, level: 5, move: 'TAGGREGN' },
+  skorpis: { name: 'Skorpis', hearts: 4, level: 8, move: 'GYLLENE STICK' },
+  frostis: { name: 'Frostis', hearts: 3, level: 10, move: 'ISVIND' },
+  pingla: { name: 'Pingla', hearts: 4, level: 12, move: 'SNÖBOLLSKAST' },
+  istroll: { name: 'Istroll', hearts: 5, level: 15, move: 'FROSTVRÅL' },
 };
 const RESPAWN_MS = 90_000;
 const monsters: Monster[] = (
@@ -350,6 +351,13 @@ function enterZone(id: ZoneId) {
 
 const zoneSong = (): SongId => WORLD[currentZone()].song;
 
+/** The pet's attack, named after what it has grown into. */
+function petMove(): string {
+  const p = save.pet;
+  if (p.stage === 'adult' && p.form) return { body: 'KRAFTSMOCKA', mind: 'TANKEBLIXT', heart: 'KRAMSTORM', home: 'STÄDVIRVEL' }[p.form];
+  return p.stage === 'child' ? 'SVANSSLAG' : 'KNUFF';
+}
+
 function challenge(mo: Monster) {
   const info = MONSTER_INFO[mo.kind];
   mo.m.dir = dirTo(player.tx - mo.m.tx, player.ty - mo.m.ty);
@@ -369,9 +377,11 @@ function challenge(mo: Monster) {
       openBattle({
         petName: name(),
         petLevel: levelOf(save.pet.xp),
+        petXp: { now: save.pet.xp, levelStart: xpForLevel(levelOf(save.pet.xp)), levelEnd: xpForLevel(levelOf(save.pet.xp) + 1) },
+        petMove: petMove(),
         petHearts: petHearts(save.pet),
         petLayers: [[petSprite(look), 0, 0], ...(save.hat ? [[HAT_ART[save.hat], 3, HEAD_TOP[look.stage] - 4] as [typeof HAT_ART.cap, number, number]] : [])],
-        foe: { name: info.name, level: info.level, sprite: MONSTER_ART[mo.kind], hearts: info.hearts },
+        foe: { name: info.name, level: info.level, sprite: MONSTER_ART[mo.kind], hearts: info.hearts, move: info.move },
         scene: WORLD[currentZone()].scene,
         pool: poolFor(WORLD[currentZone()].topic),
         mastered: save.know.mastered,

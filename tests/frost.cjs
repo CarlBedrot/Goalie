@@ -42,7 +42,7 @@ const SP = process.argv[2] || require('os').tmpdir();
   }
   const allData = ids.every(id => /^[dc]-/.test(id));
   console.log('questions asked:', ids.join(','), '| all database/cache:', allData, '| wins', await g(() => window.goalie.save.know.wins));
-  if (!allData || ids.length !== 5) errors.push('frost battle did not use 5 database questions');
+  if (!allData || ids.length < 3) errors.push('frost battle did not use database questions');
   await clear();
   await g(() => window.goalie.player.place(10, 15));
   await page.keyboard.down('ArrowDown'); await ctx.clock.runFor(700); await page.keyboard.up('ArrowDown'); await ctx.clock.runFor(1200);

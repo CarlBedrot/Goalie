@@ -26,7 +26,7 @@ Inga nya hemligheter, ingen force-push.
 - [x] 3. Övergång mellan världar: tona till svart och in igen, och en skylt med världens namn när man kommer in.
 - [x] 4. Ny värld: Frostgrottan (is och snö, norrut från öknen) med tre nya monster och egna frågor om databaser och cache.
       Dela upp frågorna per värld och skriv minst 20 nya.
-- [ ] 5. Mer liv i striderna: namn på anfallen beroende på husdjurets form, kritisk träff (dubbel skada) om man svarar snabbt,
+- [x] 5. Mer liv i striderna: namn på anfallen beroende på husdjurets form, kritisk träff (dubbel skada) om man svarar snabbt,
       skakande skärm, monstrens egna anfallsnamn, EXP-mätare som fylls efter vinst.
 - [ ] 6. Ny värld: Molnskogen (grönskande, västerut eller via grottan) med frågor om nätverk och API:er,
       och en bossfiende med fler liv. Ett märke per värld som man får av bossen, visas under STATUS.
@@ -42,3 +42,4 @@ Inga nya hemligheter, ingen force-push.
 - 23:55 – Punkt 2 klar: ökenlåt (A med Mellanösternfärg, trumma), stridslåt (144 bpm), segerfanfar, övertoning vid byte. Test: `tests/music.cjs`.
 - 00:35 – Punkt 3 klar: toning till svart vid byte av värld och en träskylt med världens namn (Hemträdgården, Solsandsöknen). Test: `tests/zones.cjs`.
 - 00:55 – Punkt 4 klar: Frostgrottan norr om öknen (snö, is, kristaller, snögubbe), monstren Frostis, Pingla och Istroll (nivå 10–15), egen speldosemelodi, 22 frågor om databaser och cache. Utgångarna är nu en tabell (`EXITS`) så fler världar blir enkla att koppla ihop. Test: `tests/frost.cjs`.
+- 01:35 – Punkt 5 klar: anfallsnamn (husdjuret efter form, t.ex. TANKEBLIXT; monstren egna, t.ex. FROSTVRÅL), kritisk träff med dubbel skada vid svar inom 8 s med vit blixt och kraftigare skak, skakande arena vid varje träff, meddelanden som skrivs ut bokstav för bokstav, EXP-mätare som fylls efter striden. `tests/battle.cjs` kontrollerar kritiska och vanliga träffar.

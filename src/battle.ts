@@ -12,9 +12,13 @@ export type BattleOpts = {
   petName: string;
   petLevel: number;
   petHearts: number;
+  /** XP now, and the XP needed for this and the next level, for the EXP bar. */
+  petXp: { now: number; levelStart: number; levelEnd: number };
+  /** Names of the attacks: the pet's depends on its form, the monster's on its kind. */
+  petMove: string;
   /** Sprites to stack for the pet: [sprite, x, y] in sprite pixels (the pet, then its hat). */
   petLayers: [Sprite, number, number][];
-  foe: { name: string; level: number; sprite: Sprite; hearts: number };
+  foe: { name: string; level: number; sprite: Sprite; hearts: number; move: string };
   scene: BattleScene;
   /** Question pool for this world and the ids already answered right before; new ones are asked first. */
   pool: Question[];
@@ -23,6 +27,8 @@ export type BattleOpts = {
   onDone(result: BattleResult): void;
 };
 
+/** Answer within this many seconds for a critical hit (double damage). */
+export const CRIT_SECONDS = 8;
 const W = 160;
 const H = 104;
 const root = document.getElementById('menu')!;
@@ -40,7 +46,7 @@ function shuffle<T>(list: T[]): T[] {
 
 type Anim =
   | { kind: 'intro'; t: number }
-  | { kind: 'attack'; by: 'me' | 'foe'; t: number }
+  | { kind: 'attack'; by: 'me' | 'foe'; crit: boolean; t: number }
   | { kind: 'faint'; who: 'me' | 'foe'; t: number }
   | { kind: 'idle'; t: number };
 
@@ -66,6 +72,11 @@ export function openBattle(o: BattleOpts): void {
   let message = `En vild ${o.foe.name} dyker upp!`;
   let running = true;
   const openedAt = performance.now();
+  let askedAt = 0;
+  // The EXP bar: shown fraction of the way to the next level; after a win it fills with the XP earned.
+  const xpFrac = (xp: number) => Math.min(1, (xp - o.petXp.levelStart) / Math.max(1, o.petXp.levelEnd - o.petXp.levelStart));
+  let expShown = xpFrac(o.petXp.now);
+  let expTarget = expShown;
 
   // ---------- arena (canvas) ----------
 
@@ -83,7 +94,7 @@ export function openBattle(o: BattleOpts): void {
   const hpColor = (frac: number) => (frac > 0.5 ? '#48c878' : frac > 0.25 ? '#f0c030' : '#e04848');
 
   const infoBox = (g: CanvasRenderingContext2D, x: number, y: number, w: number, name: string, lvl: number, bar: number, max: number, showNum: boolean) => {
-    const h = showNum ? 32 : 23;
+    const h = showNum ? 33 : 23;
     rect(g, x + 2, y + 2, w, h, 'rgba(40,48,64,0.35)'); // shadow
     rect(g, x, y, w, h, '#283040');
     rect(g, x + 1, y + 1, w - 2, h - 2, '#f8f4e0');
@@ -100,7 +111,10 @@ export function openBattle(o: BattleOpts): void {
     rect(g, x + 20, y + 14, Math.round((bw - 2) * frac), 3, hpColor(frac));
     if (showNum) {
       const txt = `${Math.max(0, Math.ceil(bar))}/${max}`;
-      drawText(g, txt, x + w - 4 - txt.length * 6, y + 22, 3);
+      drawText(g, txt, x + w - 4 - txt.length * 6, y + 21, 3);
+      // EXP bar along the bottom edge.
+      rect(g, x + 3, y + h - 4, w - 6, 2, '#506070');
+      rect(g, x + 3, y + h - 4, Math.round((w - 6) * expShown), 2, '#48a8f0');
     }
   };
 
@@ -116,6 +130,12 @@ export function openBattle(o: BattleOpts): void {
   const foeImg = spriteCanvas([[o.foe.sprite, 0, 0]], true);
 
   const drawArena = (g: CanvasRenderingContext2D, time: number) => {
+    // A hit shakes the whole arena; a critical hit shakes it harder.
+    g.save();
+    if (anim.kind === 'attack' && anim.t > 0.2 && anim.t < 0.5) {
+      const amp = anim.crit ? 3 : 1.5;
+      g.translate(Math.round(Math.sin(anim.t * 70) * amp), Math.round(Math.cos(anim.t * 55) * amp * 0.6));
+    }
     // Sky with soft horizontal bands, then ground.
     const sky = g.createLinearGradient(0, 0, 0, 58);
     sky.addColorStop(0, o.scene.sky[0]);
@@ -196,6 +216,12 @@ export function openBattle(o: BattleOpts): void {
     const boxIn = a.kind === 'intro' ? ease((a.t - 0.6) / 0.4) : 1;
     infoBox(g, 4 - (1 - boxIn) * 90, 4, 86, o.foe.name, o.foe.level, foeBar, foeMax, false);
     infoBox(g, 80 + (1 - boxIn) * 90, 60, 76, o.petName, o.petLevel, myBar, myMax, true);
+    // A critical hit flashes the screen white for a moment.
+    if (anim.kind === 'attack' && anim.crit && anim.t > 0.18 && anim.t < 0.26) {
+      g.fillStyle = 'rgba(255,255,255,0.7)';
+      g.fillRect(-4, -4, W + 8, H + 8);
+    }
+    g.restore();
   };
 
   // ---------- DOM ----------
@@ -229,7 +255,29 @@ export function openBattle(o: BattleOpts): void {
   const setPhase = (p: typeof phase, msg?: string) => {
     phase = p;
     if (msg) message = msg;
+    if (p === 'question') askedAt = performance.now();
     render();
+    typewriter();
+  };
+
+  /** Messages print letter by letter, like on a handheld. Tapping the box shows the rest at once. */
+  let typing: number | null = null;
+  const typewriter = () => {
+    const el = root.querySelector<HTMLElement>('.bmsg:not(.q)');
+    if (typing !== null) window.clearInterval(typing);
+    typing = null;
+    if (!el) return;
+    const full = el.textContent ?? '';
+    let n = 0;
+    el.textContent = '';
+    typing = window.setInterval(() => {
+      n += 2;
+      el.textContent = full.slice(0, n);
+      if (n >= full.length) {
+        window.clearInterval(typing!);
+        typing = null;
+      }
+    }, 22);
   };
 
   // ---------- loop ----------
@@ -244,6 +292,7 @@ export function openBattle(o: BattleOpts): void {
     myBar += Math.sign(myHp - myBar) * Math.min(Math.abs(myHp - myBar), dt * 2.5);
     foeBar += Math.sign(foeHp - foeBar) * Math.min(Math.abs(foeHp - foeBar), dt * 2.5);
 
+    expShown += Math.sign(expTarget - expShown) * Math.min(Math.abs(expTarget - expShown), dt * 0.6);
     if (anim.kind === 'intro' && anim.t > 1.0 && phase === 'intro') {
       anim = { kind: 'idle', t: 0 };
       setTimeout(() => running && setPhase('question'), 700);
@@ -262,7 +311,15 @@ export function openBattle(o: BattleOpts): void {
       const foeDown = anim.who === 'foe';
       anim = { kind: 'idle', t: 0 };
       o.play(foeDown ? 'victory' : 'bump');
-      setPhase('over', foeDown ? `${o.foe.name} svimmade! Du vann!` : `${o.petName} orkar inte mer... Ni drar er tillbaka.`);
+      // Same formula as battleReward: 1 XP per right answer, +3 for a win.
+      const gain = correct.length + (foeDown ? 3 : 0);
+      expTarget = xpFrac(o.petXp.now + gain);
+      setPhase(
+        'over',
+        foeDown
+          ? `${o.foe.name} svimmade! Du vann! ${o.petName} fick ${gain} XP.`
+          : `${o.petName} orkar inte mer... Ni drar er tillbaka. ${gain ? `${gain} XP ändå.` : ''}`,
+      );
     }
     drawArena(g, now);
     requestAnimationFrame(loop);
@@ -294,15 +351,16 @@ export function openBattle(o: BattleOpts): void {
       picked = answers[Number(el.dataset.i)];
       if (picked === question.a[0]) {
         correct.push(question.id);
-        foeHp -= 1;
-        anim = { kind: 'attack', by: 'me', t: 0 };
+        const crit = (performance.now() - askedAt) / 1000 <= CRIT_SECONDS;
+        foeHp = Math.max(0, foeHp - (crit ? 2 : 1));
+        anim = { kind: 'attack', by: 'me', crit, t: 0 };
         o.play('hit');
-        setPhase('answered', `Rätt! ${o.petName} anfaller!`);
+        setPhase('answered', `${o.petName} använder ${o.petMove}!${crit ? ' Kritisk träff!' : ''}`);
       } else {
         myHp -= 1;
-        anim = { kind: 'attack', by: 'foe', t: 0 };
+        anim = { kind: 'attack', by: 'foe', crit: false, t: 0 };
         o.play('bump');
-        setPhase('answered', `Fel svar. ${o.foe.name} slår till! Rätt svar: ${question.a[0]}.`);
+        setPhase('answered', `${o.foe.name} använder ${o.foe.move}! Rätt svar var: ${question.a[0]}.`);
       }
       // Enable "next" once the attack has played out.
       setTimeout(() => running && phase === 'answered' && render(), 1200);
@@ -312,5 +370,6 @@ export function openBattle(o: BattleOpts): void {
   root.onchange = null;
   root.hidden = false;
   render();
+  typewriter();
   requestAnimationFrame(loop);
 }

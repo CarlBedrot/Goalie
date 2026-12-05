@@ -20,22 +20,32 @@ const SP = process.argv[2] || require('os').tmpdir();
   await page.waitForSelector('.bbox .answer', { timeout: 5000 });
   await page.screenshot({ path: SP + '/b-question.png' });
   let rounds = 0, label = '';
+  const msgs = [];
+  let winMsg = '';
   while (rounds++ < 12) {
     await page.waitForSelector('.bbox .answer', { timeout: 5000 });
     const q = await page.locator('.bmsg.q').textContent();
     const right = await g((q) => window.goalie.questions.find(x => x.q === q).a[0], q);
     const texts = await page.locator('.bbox .answer').allTextContents();
     const pick = rounds === 2 ? texts.findIndex(t => t !== right) : texts.indexOf(right);
+    if (rounds === 3) await page.waitForTimeout(8600); // too slow for a critical hit
     await page.locator('.bbox .answer').nth(pick).tap();
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(1200);
+    msgs.push((await page.locator('.bmsg').first().textContent()).trim());
     if (rounds === 1) await page.screenshot({ path: SP + '/b-attack.png' });
     if (rounds === 2) await page.screenshot({ path: SP + '/b-hurt.png' });
     await page.waitForSelector('.bbox .primary:not([disabled])', { timeout: 6000 });
     label = await page.locator('.bbox .primary').textContent();
-    if (!/Nästa/.test(label)) { await page.screenshot({ path: SP + '/b-won.png' }); await page.locator('.bbox .primary').tap(); break; }
+    if (!/Nästa/.test(label)) { await page.waitForTimeout(2500); await page.screenshot({ path: SP + '/b-won.png' }); winMsg = await page.locator('.bmsg').first().textContent(); await page.locator('.bbox .primary').tap(); break; }
     await page.locator('.bbox .primary').tap(); await page.waitForTimeout(250);
   }
   console.log('rounds', rounds, 'ended with', label);
+  console.log('messages:', JSON.stringify(msgs));
+  if (!/använder .*Kritisk träff/.test(msgs[0])) errors.push('fast right answer was not a named critical hit');
+  if (!/Taggis använder TAGGREGN/.test(msgs[1])) errors.push('wrong answer did not show the monster attack');
+  if (/Kritisk/.test(msgs[2])) errors.push('slow answer still gave a critical hit');
+  console.log('end message:', winMsg);
+  if (!/vann! .* fick \d+ XP/.test(winMsg)) errors.push('win message without XP');
   await page.waitForTimeout(500);
   const s = await g(() => window.goalie.save);
   console.log('know', JSON.stringify(s.know), 'menu hidden', await page.isHidden('#menu'));
