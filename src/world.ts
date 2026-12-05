@@ -10,7 +10,7 @@ type Zone = { map: string[]; base: string; walk: string; edge: string };
 
 const ZONES: Record<ZoneId, Zone> = {
   // . grass  ; light grass  * bush  , flowers  # tree  = path  w water  R roof  W wall  N window  D door  S sign  B food bowl
-  // E exit east to the desert
+  // E exit east to the desert  A training dummy
   garden: {
     base: '.',
     walk: '.,;=ED',
@@ -21,7 +21,7 @@ const ZONES: Record<ZoneId, Zone> = {
       '#..#...RRRR...#....#',
       '#......NDWN;;;;S...#',
       '#..;;;;;=;;;;;;;...#',
-      '#..B;;;;=;;;;;;.,..#',
+      '#..B;;;;=;;;;;;.,A.#',
       '#...;;;;=;;;;;;**..#',
       '#==================E',
       '#..,**..=...wwww...#',

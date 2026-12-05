@@ -74,7 +74,8 @@ export type Save = {
   hat: HatId | null; // the one the pet wears
   bestStreak: number;
   /** Learning from desert battles: points = questions answered right, mastered = ids answered right at least once. */
-  know: { points: number; wins: number; mastered: string[] };
+  /** missed: question id -> how many more right answers it needs before it stops being repeated first. */
+  know: { points: number; wins: number; mastered: string[]; missed: Record<string, number> };
   seenDesert: boolean;
   seenFrost: boolean;
   seenForest: boolean;
@@ -157,7 +158,7 @@ export function freshSave(now = Date.now()): Save {
     hats: [],
     hat: null,
     bestStreak: 0,
-    know: { points: 0, wins: 0, mastered: [] },
+    know: { points: 0, wins: 0, mastered: [], missed: {} },
     seenDesert: false,
     seenFrost: false,
     seenForest: false,
@@ -440,12 +441,28 @@ export function startBattle(s: Save): void {
 }
 
 /** Book-keeping after a battle: knowledge points, a little XP (1 per right answer, +3 for a win), growth. */
+/** Spaced repetition, simply: a wrong answer puts the question on the review list; each right answer takes it down a step. */
+export function noteAnswers(s: Save, correctIds: string[], wrongIds: string[]): void {
+  const m = s.know.missed;
+  for (const id of wrongIds) m[id] = Math.min(3, (m[id] ?? 0) + 1);
+  for (const id of correctIds) {
+    if (!s.know.mastered.includes(id)) s.know.mastered.push(id);
+    if (m[id] && --m[id] <= 0) delete m[id];
+  }
+}
+
+/** Questions to review, most-missed first. */
+export function reviewIds(s: Save): string[] {
+  return Object.entries(s.know.missed)
+    .sort((a, b) => b[1] - a[1])
+    .map(([id]) => id);
+}
+
 export function battleReward(s: Save, correctIds: string[], won: boolean, foe: string, multiplier = 1): GameEvent[] {
   const p = s.pet;
   const before = levelOf(p.xp);
   const gain = (correctIds.length + (won ? 3 : 0)) * multiplier;
   s.know.points += correctIds.length;
-  for (const id of correctIds) if (!s.know.mastered.includes(id)) s.know.mastered.push(id);
   if (won) {
     s.know.wins += 1;
     p.joy = clamp(p.joy + 6);

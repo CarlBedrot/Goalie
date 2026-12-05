@@ -5,7 +5,7 @@
 import { drawText, rect, toCanvas, type Sprite } from './gfx';
 import { QUESTIONS, type Question } from './questions';
 
-export type BattleResult = { won: boolean; fled: boolean; correct: string[] };
+export type BattleResult = { won: boolean; fled: boolean; correct: string[]; wrong: string[] };
 /** Colours of the battle backdrop, per world. */
 export type BattleScene = { sky: [string, string]; ground: string; pad: string; padEdge: string };
 export type BattleOpts = {
@@ -25,6 +25,10 @@ export type BattleOpts = {
   /** Question pool for this world and the ids already answered right before; new ones are asked first. */
   pool: Question[];
   mastered: string[];
+  /** Questions answered wrong before; they are asked first. */
+  review?: string[];
+  /** A practice battle against the training dummy: no XP, nothing at stake. */
+  practice?: boolean;
   play(name: 'goal' | 'bump' | 'level' | 'blip' | 'hit' | 'faint' | 'victory'): void;
   onDone(result: BattleResult): void;
 };
@@ -64,14 +68,21 @@ export function openBattle(o: BattleOpts): void {
   let myBar = myMax;
   let foeBar = foeMax;
   const correct: string[] = [];
+  const wrong: string[] = [];
   const pool = o.pool.length ? o.pool : QUESTIONS;
-  const deck = [...shuffle(pool.filter((q) => !o.mastered.includes(q.id))), ...shuffle(pool.filter((q) => o.mastered.includes(q.id)))];
+  // Review first (questions answered wrong before), then new ones, then ones already mastered.
+  const review = o.review ?? [];
+  const deck = [
+    ...shuffle(pool.filter((q) => review.includes(q.id))),
+    ...shuffle(pool.filter((q) => !review.includes(q.id) && !o.mastered.includes(q.id))),
+    ...shuffle(pool.filter((q) => !review.includes(q.id) && o.mastered.includes(q.id))),
+  ];
   let question: Question = deck.shift()!;
   let answers = shuffle(question.a);
   let picked: string | null = null;
   let anim: Anim = { kind: 'intro', t: 0 };
   let phase: 'intro' | 'question' | 'answered' | 'over' = 'intro';
-  let message = `En vild ${o.foe.name} dyker upp!`;
+  let message = o.practice ? `Träningsdags! ${o.petName} ställer sig mot ${o.foe.name}.` : `En vild ${o.foe.name} dyker upp!`;
   let running = true;
   const openedAt = performance.now();
   let askedAt = 0;
@@ -314,11 +325,13 @@ export function openBattle(o: BattleOpts): void {
       anim = { kind: 'idle', t: 0 };
       o.play(foeDown ? 'victory' : 'bump');
       // Same formula as battleReward: 1 XP per right answer, +3 for a win.
-      const gain = (correct.length + (foeDown ? 3 : 0)) * (o.xpMultiplier ?? 1);
+      const gain = o.practice ? 0 : (correct.length + (foeDown ? 3 : 0)) * (o.xpMultiplier ?? 1);
       expTarget = xpFrac(o.petXp.now + gain);
       setPhase(
         'over',
-        foeDown
+        o.practice
+          ? `Träningen är slut. ${correct.length} rätt av ${correct.length + wrong.length}.${wrong.length ? ' Frågorna du missade kommer tillbaka snart.' : ''}`
+          : foeDown
           ? `${o.foe.name} svimmade! Du vann! ${o.petName} fick ${gain} XP.`
           : `${o.petName} orkar inte mer... Ni drar er tillbaka. ${gain ? `${gain} XP ändå.` : ''}`,
       );
@@ -332,7 +345,7 @@ export function openBattle(o: BattleOpts): void {
     root.hidden = true;
     root.innerHTML = '';
     root.onclick = null;
-    o.onDone({ won: foeHp <= 0, fled, correct });
+    o.onDone({ won: foeHp <= 0, fled, correct, wrong });
   };
 
   root.onclick = (e) => {
@@ -360,6 +373,7 @@ export function openBattle(o: BattleOpts): void {
         setPhase('answered', `${o.petName} använder ${o.petMove}!${crit ? ' Kritisk träff!' : ''}`);
       } else {
         myHp -= 1;
+        wrong.push(question.id);
         anim = { kind: 'attack', by: 'foe', crit: false, t: 0 };
         o.play('bump');
         setPhase('answered', `${o.foe.name} använder ${o.foe.move}! Rätt svar var: ${question.a[0]}.`);

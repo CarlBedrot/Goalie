@@ -1,5 +1,5 @@
 import './style.css';
-import { BOWL, EMOTE, HAT_ART, HEAD_TOP, ICON, MONSTER_ART, STREAM_FRAMES, TRAINER, WATER_FRAMES, petSprite, type EmoteName, type MonsterKind } from './art';
+import { BOWL, EMOTE, TILE_ART, HAT_ART, HEAD_TOP, ICON, MONSTER_ART, STREAM_FRAMES, TRAINER, WATER_FRAMES, petSprite, type EmoteName, type MonsterKind } from './art';
 import { openBattle, type BattleScene } from './battle';
 import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, tint, toCanvas, wrap } from './gfx';
 import { Input } from './input';
@@ -27,6 +27,8 @@ import {
   xpForLevel,
   petHearts,
   startBattle,
+  noteAnswers,
+  reviewIds,
   recordMonster,
   type GameEvent,
   type Look,
@@ -451,6 +453,43 @@ function petMove(): string {
   return p.stage === 'child' ? 'SVANSSLAG' : 'KNUFF';
 }
 
+/** Practice against the training dummy in the garden: any topic, review questions first, no hunger cost and no XP. */
+function practice() {
+  if (save.pet.stage === 'egg') return say('Träningsdockan väntar på att ägget ska kläckas.');
+  sfx.open();
+  queue.push({
+    kind: 'call',
+    fn: () => {
+      menuOpen = true;
+      target = null;
+      setSong('battle');
+      const look = save.pet;
+      openBattle({
+        petName: name(),
+        petLevel: levelOf(save.pet.xp),
+        petXp: { now: save.pet.xp, levelStart: xpForLevel(levelOf(save.pet.xp)), levelEnd: xpForLevel(levelOf(save.pet.xp) + 1) },
+        petMove: petMove(),
+        petHearts: petHearts(save.pet),
+        petLayers: [[petSprite(look), 0, 0], ...(save.hat ? [[HAT_ART[save.hat], 3, HEAD_TOP[look.stage] - 4] as [typeof HAT_ART.cap, number, number]] : [])],
+        foe: { name: 'Träningsdocka', level: levelOf(save.pet.xp), sprite: TILE_ART.A, hearts: 5, move: 'STRÅPUFF' },
+        scene: WORLD.garden.scene,
+        pool: ALL_QUESTIONS,
+        mastered: save.know.mastered,
+        review: reviewIds(save),
+        practice: true,
+        play: (n) => sfx[n](),
+        onDone: ({ correct, wrong }) => {
+          menuOpen = false;
+          input.clearPresses();
+          setSong(zoneSong());
+          noteAnswers(save, correct, wrong);
+          save_();
+        },
+      });
+    },
+  });
+}
+
 function challenge(mo: Monster) {
   const info = MONSTER_INFO[mo.kind];
   mo.m.dir = dirTo(player.tx - mo.m.tx, player.ty - mo.m.ty);
@@ -488,11 +527,13 @@ function challenge(mo: Monster) {
         scene: WORLD[currentZone()].scene,
         pool: poolFor(WORLD[currentZone()].topic),
         mastered: save.know.mastered,
+        review: reviewIds(save),
         play: (n) => sfx[n](),
-        onDone: ({ won, fled, correct }) => {
+        onDone: ({ won, fled, correct, wrong }) => {
           menuOpen = false;
           input.clearPresses();
           setSong(zoneSong());
+          noteAnswers(save, correct, wrong);
           if (won) mo.deadUntil = performance.now() + RESPAWN_MS;
           if (won) recordMonster(save, mo.kind, true, mo.gold);
           const badge = BADGES[mo.zone];
@@ -568,6 +609,11 @@ function interactAt(x: number, y: number) {
       return openMenu('goals');
     case 'D':
       return startTravel('house');
+    case 'A': {
+      const n = reviewIds(save).length;
+      say(`En träningsdocka. Här kan ${name()} öva utan att bli hungrig, men det ger ingen XP. ${n ? `Du har ${n} ${n === 1 ? 'fråga' : 'frågor'} att repetera.` : ''}`);
+      return practice();
+    }
     case 'L':
       return useBed();
     case 'U': {

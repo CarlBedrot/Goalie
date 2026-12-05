@@ -34,7 +34,7 @@ Inga nya hemligheter, ingen force-push.
 - [x] 8. Variation: sällsynta guldfärgade monster som ger extra, monster som dyker upp oftare på natten, fler vandringsmönster.
 - [x] 9. Putsning: gånganimation för husdjuret, balansering (XP, hunger), prestanda på telefon, texter.
 - [x] 11. (extra) Huset går att gå in i: ett litet rum med säng och saker, där husdjuret kan sova. Dörren i trädgården leder dit.
-- [ ] 12. (extra) Repetition: frågor man svarat fel på kommer tillbaka oftare. En träningsdocka i trädgården för att öva utan att det kostar hunger (och utan XP).
+- [x] 12. (extra) Repetition: frågor man svarat fel på kommer tillbaka oftare. En träningsdocka i trädgården för att öva utan att det kostar hunger (och utan XP).
 - [ ] 13. (extra) Världskarta under STATUS som visar världarna, vilka man besökt och var bossarna finns.
 - [ ] 10. Morgonrapport: `MORNING_REPORT.md` med vad som byggts under natten, hur man hittar det i spelet, och kända brister.
       Ta sedan bort den schemalagda körningen "Goalie nattbygge".
@@ -52,3 +52,4 @@ Inga nya hemligheter, ingen force-push.
 - 04:35 – Punkt 9 klar: husdjuret hoppar (squash and stretch) när det går; Å, Ä och Ö ritas i full storlek med prickar/ring ovanför raden i stället för som små bokstäver; gamla texter som pratade om bär säger nu att maten kommer från målen. Balans: strider ger 4–7 XP (ett mål ger 10) och kostar 8 hunger, så målen är fortfarande det som driver spelet, lämnad som den är.
 - 04:40 – Punkterna 1–9 klara med drygt två timmar kvar, så tre extrapunkter (11–13) lades till före morgonrapporten.
 - 05:35 – Punkt 11 klar: dörren i trädgården leder in i huset (trägolv, matta, bokhyllor, krukväxter, säng). Sängen ger +10 glädje en gång per natt, bokhyllan visar en slumpad fråga med svar och förklaring, lamporna är tända inne på natten. Ägget får följa med in men ligger kvar i trädgården. Test: `tests/house.cjs`.
+- 06:35 – Punkt 12 klar: frågor man svarat fel på hamnar på en repetitionslista och ställs först i nästa strid (`noteAnswers`, `reviewIds`); en träningsdocka i trädgården där man övar på alla ämnen utan hunger och utan XP. STATUS visar hur många frågor som väntar på repetition. Test: `tests/practice.cjs`.

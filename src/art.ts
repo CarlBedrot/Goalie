@@ -56,6 +56,7 @@ const P: Record<string, Pal> = {
   bed: { '0': '#ffffff', '1': '#e05868', '2': '#c03848', '3': '#5a3a28', b: '#5a3a28' },
   shelf: { '1': '#3a2414', '2': '#a8743c', '3': '#5a3a20', r: '#d04848', b: '#4878d0', g: '#48a058' },
   plant: { '1': '#2f7a48', '2': '#62b84c', '3': '#6a3a20', '4': '#c87a48' },
+  dummy: { '0': '#ffffff', '1': '#e8d090', '2': '#e04848', '3': '#5a3a20', b: '#a87848' },
   sand: { '0': '#f2dea4', '1': '#dfc27e', '2': '#fff2c8' },
   trail: { '0': '#dcc088', '1': '#b89458', '2': '#ecd4a0', a: '#8a6a3a' },
   cliff: { '1': '#d8a468', '2': '#b07840', '3': '#6a4424' },
@@ -846,6 +847,26 @@ const plant = sprite('plant', [
 ], P.plant);
 const doormat = patch(floor, [5, 8, ['aaaaa', '.aaa.', '..a..']]);
 
+// A straw training dummy with a target, for practice battles.
+const dummy = sprite('dummy', [
+  '.....333333.....',
+  '....31111113....',
+  '...3112222113...',
+  '...3122332213...',
+  '...3123003213...',
+  '...3122332213...',
+  '...3112222113...',
+  '....31111113....',
+  '.333333bb333333.',
+  '.3111113bb31111.',
+  '.333333bb333333.',
+  '.......bb.......',
+  '.......bb.......',
+  '.......bb.......',
+  '.....3bbbb3.....',
+  '....33333333....',
+], P.dummy);
+
 /** Map legend char -> tile sprite drawn over the zone's base tile. */
 export const TILE_ART: Record<string, Sprite> = {
   '.': grass,
@@ -898,6 +919,7 @@ export const TILE_ART: Record<string, Sprite> = {
   X: wall,
   Y: windowTile,
   M: doormat,
+  A: dummy,
 };
 export const WATER_FRAMES = [water, shift(water, 2), shift(water, 4), shift(water, 2)];
 export const BOWL = { empty: bowlEmpty, full: bowlFull, golden: bowlGolden };
