@@ -313,6 +313,25 @@ export function openStatus(h: MenuHost): void {
           })
           .join('')}</div>`;
         })()}
+        <h3>Världskarta</h3>
+        <div class="worldmap" aria-label="Världskarta">
+          ${[
+            ['forest', 'Molnskogen', s.seenForest, 'Ovädret', '#7cc890', 1, 1],
+            ['frost', 'Frostgrottan', s.seenFrost, 'Istroll', '#cfe6f8', 2, 1],
+            ['house', 'Ditt hus', s.seenHouse, '', '#d8a870', 1, 2],
+            ['garden', 'Hemträdgården', true, '', '#8cd4a0', 1, 3],
+            ['desert', 'Solsandsöknen', s.seenDesert, 'Skorpis', '#f2dea4', 2, 3],
+          ]
+            .map(
+              ([id, name, seen, boss, color, col, row]) =>
+                `<div class="world${seen ? '' : ' unseen'}" style="--w:${color};grid-column:${col};grid-row:${row}">
+                  <b>${seen ? name : '???'}</b>
+                  ${boss ? `<small>${s.badges.includes(id as string) ? '★ ' + boss + ' besegrad' : seen ? 'Boss: ' + boss : ''}</small>` : ''}
+                </div>`,
+            )
+            .join('')}
+        </div>
+        <p class="hint">Trädgården ↔ öknen österut, öknen ↔ grottan norrut, grottan ↔ skogen västerut. Huset nås genom dörren.</p>
         <h3>Dagbok</h3>
         ${calendar(s)}
         <h3>Hattar</h3>

@@ -731,3 +731,29 @@ button {
   color: #b07a18;
   font-weight: 700;
 }
+
+/* ---------- world map ---------- */
+
+.worldmap {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto);
+  gap: 6px;
+}
+.world {
+  padding: 10px 8px;
+  border: 2px solid var(--c3);
+  background: var(--w);
+  text-align: center;
+  font-size: 13px;
+}
+.world small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+}
+.world.unseen {
+  background: var(--c1);
+  border-style: dashed;
+  opacity: 0.7;
+}
