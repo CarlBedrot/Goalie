@@ -2,7 +2,7 @@
 // the battle shuffles them before showing. `why` is shown after answering, right or wrong.
 
 export type Question = { id: string; q: string; a: [string, string, string]; why: string };
-export type Topic = 'design' | 'data';
+export type Topic = 'design' | 'data' | 'net';
 
 export const QUESTIONS: Question[] = [
   {
@@ -359,11 +359,135 @@ export const DATA_QUESTIONS: Question[] = [
   },
 ];
 
+/** Networks and APIs: the cloud forest's questions. */
+export const NET_QUESTIONS: Question[] = [
+  {
+    id: 'n-dns',
+    q: 'Vad gör DNS?',
+    a: ['Översätter ett namn som example.com till en IP-adress', 'Krypterar trafiken till webbplatsen', 'Lagrar webbsidornas innehåll'],
+    why: 'DNS är internets telefonkatalog. Svaren cachas med ett TTL, därför kan det dröja innan en ändring syns överallt.',
+  },
+  {
+    id: 'n-tcp-udp',
+    q: 'Vad är den största skillnaden mellan TCP och UDP?',
+    a: ['TCP garanterar ordning och leverans, UDP gör det inte', 'UDP är alltid krypterat', 'TCP används bara för e-post'],
+    why: 'UDP skickar och hoppas. Det passar röstsamtal och spel där ett sent paket ändå är värdelöst, medan TCP passar när allt måste komma fram.',
+  },
+  {
+    id: 'n-404',
+    q: 'Vad betyder HTTP-statuskoden 404?',
+    a: ['Resursen hittades inte', 'Servern kraschade', 'Du saknar behörighet'],
+    why: '4xx betyder att felet ligger hos anroparen, 5xx att servern misslyckades.',
+  },
+  {
+    id: 'n-401-403',
+    q: 'Vad är skillnaden mellan 401 och 403?',
+    a: ['401: du är inte inloggad. 403: du är inloggad men får inte', '401: servern är nere. 403: sidan har flyttat', 'Ingen, de betyder samma sak'],
+    why: '401 Unauthorized handlar egentligen om autentisering (vem är du?), 403 Forbidden om auktorisering (vad får du göra?).',
+  },
+  {
+    id: 'n-429',
+    q: 'Vad betyder statuskoden 429?',
+    a: ['För många anrop, sakta ner', 'Begäran var för stor', 'Servern är under underhåll'],
+    why: 'Too Many Requests är rate limitingens svar. Ofta skickas en Retry-After-header som säger hur länge man ska vänta.',
+  },
+  {
+    id: 'n-503',
+    q: 'Vad betyder 503 Service Unavailable?',
+    a: ['Servern kan inte ta emot anrop just nu, försök senare', 'Klienten skickade fel data', 'Resursen är borttagen för alltid'],
+    why: 'Typiskt vid överlast eller underhåll. Klienter bör försöka igen med backoff.',
+  },
+  {
+    id: 'n-put-post',
+    q: 'Vilken HTTP-metod är idempotent: PUT eller POST?',
+    a: ['PUT', 'POST', 'Båda'],
+    why: 'PUT ersätter resursen med det du skickar, så samma anrop två gånger ger samma resultat. POST skapar ofta något nytt varje gång.',
+  },
+  {
+    id: 'n-get',
+    q: 'Vad bör ett GET-anrop aldrig göra?',
+    a: ['Ändra data på servern', 'Returnera JSON', 'Använda query-parametrar'],
+    why: 'GET ska vara säkert att upprepa och cacha. Webbläsare, proxyer och sökrobotar kan skicka GET när de vill.',
+  },
+  {
+    id: 'n-pagination',
+    q: 'Varför är cursor-baserad paginering ofta bättre än offset?',
+    a: ['Den hoppar inte över eller dubblerar rader när data ändras', 'Den kräver ingen databas', 'Den returnerar alltid alla rader'],
+    why: 'Med OFFSET flyttas sidorna om någon lägger till en rad. En cursor pekar på var du var, och den är dessutom snabbare på stora tabeller.',
+  },
+  {
+    id: 'n-versioning',
+    q: 'Varför versionerar man ett publikt API (t.ex. /v2/)?',
+    a: ['För att kunna ändra det utan att knäcka befintliga klienter', 'För att det blir snabbare', 'För att slippa dokumentation'],
+    why: 'Klienter uppdateras i sin egen takt. Gamla versioner får leva vidare en tid och fasas ut med god framförhållning.',
+  },
+  {
+    id: 'n-tls',
+    q: 'Vad ger TLS (https) för skydd?',
+    a: ['Kryptering och att du pratar med rätt server', 'Skydd mot buggar i servern', 'Snabbare sidladdning'],
+    why: 'Certifikatet bevisar serverns identitet och trafiken blir oläsbar för någon som avlyssnar på vägen.',
+  },
+  {
+    id: 'n-rtt',
+    q: 'Varför tar ett anrop från Stockholm till en server i Australien minst ett par hundra ms?',
+    a: ['Ljuset i fibern behöver tid för den långa vägen fram och tillbaka', 'Servrar i Australien är långsammare', 'Det beror på tidsskillnaden'],
+    why: 'Avstånd sätter en undre gräns för latensen. Därför placerar man servrar och CDN nära användarna.',
+  },
+  {
+    id: 'n-keepalive',
+    q: 'Vad sparar man på med keep-alive (återanvända anslutningar)?',
+    a: ['Tiden det tar att öppna en ny anslutning och göra TLS-handskakningen', 'Diskutrymme på servern', 'Antalet DNS-servrar'],
+    why: 'Varje ny anslutning kostar flera rundresor innan första byten skickas. Att återanvända den gör följande anrop snabbare.',
+  },
+  {
+    id: 'n-http2',
+    q: 'Vad är en stor fördel med HTTP/2?',
+    a: ['Många anrop kan gå samtidigt över en enda anslutning', 'Den kräver ingen server', 'Den fungerar utan internet'],
+    why: 'Multiplexing gör att små filer inte behöver köa bakom varandra eller öppna många anslutningar.',
+  },
+  {
+    id: 'n-cors',
+    q: 'Vad styr CORS?',
+    a: ['Vilka andra webbplatser som får anropa ditt API från en webbläsare', 'Hur snabbt ditt API svarar', 'Vilka IP-adresser som får pinga servern'],
+    why: 'Webbläsaren blockerar som standard anrop till andra domäner. Servern talar om med headers vilka ursprung som är tillåtna.',
+  },
+  {
+    id: 'n-jwt',
+    q: 'Vad är typiskt för en JWT-token?',
+    a: ['Den bär signerade uppgifter som servern kan kontrollera utan databasuppslag', 'Den är alltid krypterad så ingen kan läsa den', 'Den gäller för evigt'],
+    why: 'Signaturen hindrar förfalskning, men innehållet är bara kodat, inte hemligt. Ge korta livstider, eftersom de är svåra att återkalla.',
+  },
+  {
+    id: 'n-oauth',
+    q: 'Vad löser OAuth?',
+    a: ['Att en app får begränsad åtkomst åt dig utan att få ditt lösenord', 'Att lösenord lagras säkrare i databasen', 'Att servern blir snabbare'],
+    why: 'Du loggar in hos tjänsten själv och godkänner vad appen får göra. Appen får en token med just de rättigheterna.',
+  },
+  {
+    id: 'n-webhook',
+    q: 'Vad är en webhook?',
+    a: ['Tjänsten anropar din URL när något händer', 'Du frågar tjänsten var femte sekund om något hänt', 'En krok som håller kvar anslutningen'],
+    why: 'I stället för polling meddelar tjänsten dig. Verifiera signaturen och gör mottagningen idempotent, för samma händelse kan komma två gånger.',
+  },
+  {
+    id: 'n-etag',
+    q: 'Vad används en ETag till?',
+    a: ['Att fråga "har det här ändrats?" och få 304 om inte', 'Att märka vem som skapade resursen', 'Att kryptera svaret'],
+    why: 'Klienten skickar sin ETag i If-None-Match. Har inget ändrats svarar servern 304 Not Modified utan att skicka innehållet igen.',
+  },
+  {
+    id: 'n-grpc',
+    q: 'Vad kännetecknar gRPC jämfört med ett vanligt JSON-API?',
+    a: ['Ett strikt kontrakt och kompakt binärt format, populärt mellan tjänster', 'Det fungerar bara i webbläsare', 'Det kan inte skicka fel'],
+    why: 'Protobuf-scheman ger typade klienter och små meddelanden. JSON över HTTP är enklare att läsa och felsöka för människor.',
+  },
+];
+
 /** The questions asked in each world's battles. */
 export function poolFor(topic: Topic): Question[] {
-  return topic === 'data' ? DATA_QUESTIONS : QUESTIONS;
+  return topic === 'data' ? DATA_QUESTIONS : topic === 'net' ? NET_QUESTIONS : QUESTIONS;
 }
 
 /** Every question in the game (for counting progress). */
-export const ALL_QUESTIONS: Question[] = [...QUESTIONS, ...DATA_QUESTIONS];
+export const ALL_QUESTIONS: Question[] = [...QUESTIONS, ...DATA_QUESTIONS, ...NET_QUESTIONS];
 

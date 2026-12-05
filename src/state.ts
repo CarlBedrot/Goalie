@@ -77,6 +77,9 @@ export type Save = {
   know: { points: number; wins: number; mastered: string[] };
   seenDesert: boolean;
   seenFrost: boolean;
+  seenForest: boolean;
+  /** Worlds whose boss has been beaten. */
+  badges: string[];
 };
 
 // ---------- streak rewards ----------
@@ -154,6 +157,8 @@ export function freshSave(now = Date.now()): Save {
     know: { points: 0, wins: 0, mastered: [] },
     seenDesert: false,
     seenFrost: false,
+    seenForest: false,
+    badges: [],
   };
 }
 

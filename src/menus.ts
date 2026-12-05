@@ -281,6 +281,9 @@ export function openStatus(h: MenuHost): void {
           <dt>Mätt</dt><dd>${meter(p.hunger)}</dd>
           <dt>Glad</dt><dd>${meter(p.joy)}</dd>
           <dt>XP</dt><dd>${meter(p.xp - lo, hi - lo)} <small>${p.xp - lo}/${hi - lo}</small></dd>
+          <dt>Märken</dt><dd>${[['desert', 'Sandmärket', '#e0b050'], ['frost', 'Frostmärket', '#7cc0f0'], ['forest', 'Molnmärket', '#5aa874']]
+            .map(([z, n, c]) => `<span class="badge${s.badges.includes(z) ? '' : ' locked'}" style="--b:${c}" title="${n}">${s.badges.includes(z) ? n : '?'}</span>`)
+            .join('')}</dd>
           <dt>Kunskap</dt><dd>${s.know.points} poäng · ${s.know.wins} ${s.know.wins === 1 ? 'seger' : 'segrar'} · ${s.know.mastered.length}/${ALL_QUESTIONS.length} frågor klarade</dd>
           <dt>Fickan</dt><dd>${s.pocket.length ? s.pocket.map((f) => esc(f.title) + (f.golden ? ' (gyllene)' : '')).join(', ') : 'tom'}</dd>
         </dl>

@@ -5,7 +5,7 @@ import { draw } from './gfx';
 
 export const TILE = 16;
 
-export type ZoneId = 'garden' | 'desert' | 'frost';
+export type ZoneId = 'garden' | 'desert' | 'frost' | 'forest';
 type Zone = { map: string[]; base: string; walk: string; edge: string };
 
 const ZONES: Record<ZoneId, Zone> = {
@@ -66,10 +66,10 @@ const ZONES: Record<ZoneId, Zone> = {
     ],
   },
   // - snow  i ice floor  I ice block  V cave rock  y snowy pine  q frozen pond  k crystal  m snowman
-  // H exit south to the desert
+  // H exit south to the desert  J exit west to the cloud forest
   frost: {
     base: '-',
-    walk: '-iH',
+    walk: '-iHJ',
     edge: 'V',
     map: [
       'VVVVVVVVVVVVVVVVVVVVVV',
@@ -82,7 +82,7 @@ const ZONES: Record<ZoneId, Zone> = {
       'V-------------I------V',
       'V--k----y------------V',
       'V----------iiiii---y-V',
-      'V-y--I-----iiiii-----V',
+      'J-y--I-----iiiii-----V',
       'V----------------k---V',
       'V---m----y-----------V',
       'V------------I----y--V',
@@ -90,6 +90,32 @@ const ZONES: Record<ZoneId, Zone> = {
       'V----------------y---V',
       'V--------------------V',
       'VVVVVVVVVVHVVVVVVVVVVV',
+    ],
+  },
+  // g moss  f ferns  Q forest tree  Z dense forest edge  u mushroom  r stream  b bridge
+  // K exit east to the frost cave
+  forest: {
+    base: 'g',
+    walk: 'gfbK',
+    edge: 'Z',
+    map: [
+      'ZZZZZZZZZZZZZZZZZZZZZZZZ',
+      'ZgggQgggggfggggQgggggugZ',
+      'ZgQgggguggggrrgggggQgggZ',
+      'ZgggfgggggggrrgggggggggZ',
+      'ZuggggQgggggrrgggfgggQgZ',
+      'ZggggggggggrrggggggggggZ',
+      'ZgQgggfgggrrggQggggugggZ',
+      'ZgggggggggbbgggggggggggK',
+      'ZggguggggrrggggfgggQgggZ',
+      'ZgQgggggrrgggggggggggggZ',
+      'ZggggfggrrggggQggguggggZ',
+      'ZgggggggrrgggggggggggQgZ',
+      'ZguggQggrrgggfgggggggggZ',
+      'ZggggggrrggggggQgggugggZ',
+      'ZgQgfgggrrgggggggggggggZ',
+      'ZggggggggrrggugggQgggfgZ',
+      'ZZZZZZZZZZZZZZZZZZZZZZZZ',
     ],
   },
 };
@@ -110,6 +136,8 @@ export const EXITS: Record<string, { zone: ZoneId; to: ZoneId; inward: [number, 
   G: { zone: 'desert', to: 'garden', inward: [1, 0] },
   F: { zone: 'desert', to: 'frost', inward: [0, 1] },
   H: { zone: 'frost', to: 'desert', inward: [0, -1] },
+  J: { zone: 'frost', to: 'forest', inward: [1, 0] },
+  K: { zone: 'forest', to: 'frost', inward: [-1, 0] },
 };
 
 /** Where to stand (and where the pet stands) when arriving in `to` from `from`: just inside the exit back. */

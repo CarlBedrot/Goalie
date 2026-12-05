@@ -18,6 +18,8 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
 - **Svit:** klarar du minst ett mål om dagen växer sviten. 3 dagar låser upp en keps, 7 en blomkrans, 30 en krona.
 - **Dagbok:** under STATUS ser du de senaste fem veckorna, din svit och ditt rekord.
 - **Öknen:** följ stigen österut ur trädgården. Husdjuret följer med, och bland dynerna strövar monster (Sandslurk, Taggis, Skorpis).
+- **Molnskogen:** västerut från Frostgrottan. Frågor om nätverk och API:er, och bossen Ovädret.
+- **Bossar och märken:** varje värld har en boss (Skorpis, Istroll, Ovädret). Första vinsten ger världens märke, som syns under STATUS.
 - **Frostgrottan:** norrut från öknen. Starkare monster (Frostis, Pingla, Istroll) och frågor om databaser och cache.
 - **Strider med kunskap:** tryck på ett monster för att utmana det. Varje rätt svar på en fråga om systemdesign är ett anfall (svarar du inom 8 sekunder blir det en kritisk träff med dubbel skada), varje fel svar
   ger monstret en träff. Efter varje svar får du en kort förklaring. Vinster ger lite XP och kunskapspoäng (se STATUS).

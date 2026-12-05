@@ -1,5 +1,5 @@
 import './style.css';
-import { BOWL, EMOTE, HAT_ART, HEAD_TOP, ICON, MONSTER_ART, TRAINER, WATER_FRAMES, petSprite, type EmoteName, type MonsterKind } from './art';
+import { BOWL, EMOTE, HAT_ART, HEAD_TOP, ICON, MONSTER_ART, STREAM_FRAMES, TRAINER, WATER_FRAMES, petSprite, type EmoteName, type MonsterKind } from './art';
 import { openBattle, type BattleScene } from './battle';
 import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, toCanvas, wrap } from './gfx';
 import { Input } from './input';
@@ -66,16 +66,23 @@ const WORLD: Record<ZoneId, { scene: BattleScene; song: SongId; topic: Topic }> 
   garden: { scene: { sky: ['#bfe4f8', '#e8f6ff'], ground: '#9cdcaa', pad: '#7cc896', padEdge: '#4ea04a' }, song: 'garden', topic: 'design' },
   desert: { scene: { sky: ['#f8d8a0', '#fff4d8'], ground: '#f0dca0', pad: '#e0c080', padEdge: '#b8945a' }, song: 'desert', topic: 'design' },
   frost: { scene: { sky: ['#9cc8f0', '#e8f4ff'], ground: '#eef4fb', pad: '#d0e0f0', padEdge: '#90a8c8' }, song: 'frost', topic: 'data' },
+  forest: { scene: { sky: ['#a8e0c8', '#e8fff0'], ground: '#7cc890', pad: '#a8e0b0', padEdge: '#3f9a5a' }, song: 'forest', topic: 'net' },
 };
 
+/** Beating a world's boss earns its badge. */
+const BADGES: Partial<Record<ZoneId, string>> = { desert: 'Sandmärket', frost: 'Frostmärket', forest: 'Molnmärket' };
+
 type Monster = { kind: MonsterKind; zone: ZoneId; m: Mover; home: [number, number]; deadUntil: number; wait: number };
-const MONSTER_INFO: Record<MonsterKind, { name: string; hearts: number; level: number; move: string }> = {
+const MONSTER_INFO: Record<MonsterKind, { name: string; hearts: number; level: number; move: string; boss?: boolean }> = {
   slurk: { name: 'Sandslurk', hearts: 2, level: 3, move: 'SANDSPRUT' },
   taggis: { name: 'Taggis', hearts: 3, level: 5, move: 'TAGGREGN' },
-  skorpis: { name: 'Skorpis', hearts: 4, level: 8, move: 'GYLLENE STICK' },
+  skorpis: { name: 'Skorpis', hearts: 4, level: 8, move: 'GYLLENE STICK', boss: true },
   frostis: { name: 'Frostis', hearts: 3, level: 10, move: 'ISVIND' },
   pingla: { name: 'Pingla', hearts: 4, level: 12, move: 'SNÖBOLLSKAST' },
-  istroll: { name: 'Istroll', hearts: 5, level: 15, move: 'FROSTVRÅL' },
+  istroll: { name: 'Istroll', hearts: 5, level: 15, move: 'FROSTVRÅL', boss: true },
+  svampis: { name: 'Svampis', hearts: 4, level: 16, move: 'SPORMOLN' },
+  kvist: { name: 'Kvist', hearts: 4, level: 18, move: 'KVISTPISK' },
+  ovader: { name: 'Ovädret', hearts: 6, level: 22, move: 'ÅSKKNALL', boss: true },
 };
 const RESPAWN_MS = 90_000;
 const monsters: Monster[] = (
@@ -88,6 +95,11 @@ const monsters: Monster[] = (
     ['frostis', 'frost', 16, 4],
     ['pingla', 'frost', 13, 11],
     ['istroll', 'frost', 10, 2],
+    ['svampis', 'forest', 5, 5],
+    ['svampis', 'forest', 16, 12],
+    ['kvist', 'forest', 18, 4],
+    ['kvist', 'forest', 4, 11],
+    ['ovader', 'forest', 20, 13],
   ] as [MonsterKind, ZoneId, number, number][]
 ).map(([kind, zone, x, y]) => ({ kind, zone, m: new Mover(x, y), home: [x, y], deadUntil: 0, wait: 1 + Math.random() * 3 }));
 const alive = (mo: Monster) => performance.now() >= mo.deadUntil;
@@ -287,7 +299,7 @@ function openMenu(which: 'goals' | 'status') {
 
 // ---------- zones ----------
 
-const ZONE_NAMES: Record<ZoneId, string> = { garden: 'Hemträdgården', desert: 'Solsandsöknen', frost: 'Frostgrottan' };
+const ZONE_NAMES: Record<ZoneId, string> = { garden: 'Hemträdgården', desert: 'Solsandsöknen', frost: 'Frostgrottan', forest: 'Molnskogen' };
 const FADE = 0.35;
 /** A world change in progress: fade out, swap, fade in. */
 let travel: { to: ZoneId; t: number; swapped: boolean } | null = null;
@@ -336,6 +348,12 @@ function enterZone(id: ZoneId) {
     say('Brr! Frostgrottan. Här bor monster som kan allt om databaser och cache.');
     say('Monstren här är starkare. Se till att ' + name() + ' är mätt innan ni slåss!');
   }
+  if (id === 'forest' && !save.seenForest) {
+    save.seenForest = true;
+    save_();
+    say('Molnskogen! Fåglar kvittrar och en bäck porlar. Här kan monstren allt om nätverk och API:er.');
+    say('Långt in i skogen mullrar Ovädret, skogens boss. Besegra bossen i varje värld för att få dess märke!');
+  }
   if (id === 'desert') {
     if (!save.seenDesert) {
       save.seenDesert = true;
@@ -366,6 +384,7 @@ function challenge(mo: Monster) {
     return say(`${name()} är för hungrig för att slåss. Klara ett mål och mata den först!`);
   }
   sfx.open();
+  if (info.boss) say(`Bossen ${info.name} reser sig! ${info.hearts} liv och nivå ${info.level}. ${BADGES[mo.zone] && !save.badges.includes(mo.zone) ? `Vinn för att få ${BADGES[mo.zone]}!` : ''}`);
   queue.push({
     kind: 'call',
     fn: () => {
@@ -391,6 +410,12 @@ function challenge(mo: Monster) {
           input.clearPresses();
           setSong(zoneSong());
           if (won) mo.deadUntil = performance.now() + RESPAWN_MS;
+          const badge = BADGES[mo.zone];
+          if (won && info.boss && badge && !save.badges.includes(mo.zone)) {
+            save.badges.push(mo.zone);
+            queue.push({ kind: 'call', fn: () => sfx.victory() });
+            say(`Du fick ${badge}! Det syns under STATUS. ${save.badges.length === Object.keys(BADGES).length ? 'Du har alla märken. Du är en riktig systemdesigner!' : ''}`);
+          }
           if (fled && correct.length === 0) say(`Du och ${name()} smet undan.`);
           else enqueue(battleReward(save, correct, won, info.name));
           save_();
@@ -431,6 +456,14 @@ function interactAt(x: number, y: number) {
       return say('En snötyngd gran.');
     case 'q':
       return say('Den frusna sjön håller inte för att gå på.');
+    case 'Q':
+      return say('Ett mossigt träd. Högt upp hörs fåglar.');
+    case 'Z':
+      return say('Skogen är för tät här.');
+    case 'u':
+      return say('En röd svamp med vita prickar. Ät den inte!');
+    case 'r':
+      return say('En porlande bäck. Det finns en bro längre fram.');
     case 'B': {
       const r = fillBowl(save);
       if (r.kind === 'ok' && r.food) {
@@ -558,7 +591,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 const blockedByPet = (x: number, y: number) => (inGarden() && x === pet.tx && y === pet.ty) || !!monsterAt(x, y);
 /** For the pet and monsters: not onto the player, another creature, or a zone exit. */
 const blockedByPlayer = (x: number, y: number) =>
-  (x === player.tx && y === player.ty) || 'EGFH'.includes(tileAt(x, y)) || !!monsterAt(x, y);
+  (x === player.tx && y === player.ty) || 'EGFHJK'.includes(tileAt(x, y)) || !!monsterAt(x, y);
 const adjacent = (ax: number, ay: number, bx: number, by: number) => Math.abs(ax - bx) + Math.abs(ay - by) === 1;
 
 /** One step of tap-to-move. Called whenever the player is standing still. */
@@ -755,6 +788,7 @@ function drawWorld(time: number) {
   for (let y = Math.max(0, Math.floor(cy / TILE)); y <= Math.floor((cy + VH) / TILE); y++)
     for (let x = Math.max(0, Math.floor(cx / TILE)); x <= Math.floor((cx + VW) / TILE); x++)
       if (tileAt(x, y) === 'w') draw(ctx, waterFrame, x * TILE - cx, y * TILE - cy);
+      else if (tileAt(x, y) === 'r') draw(ctx, STREAM_FRAMES[Math.floor(time / 220) % STREAM_FRAMES.length], x * TILE - cx, y * TILE - cy);
   if (inGarden()) draw(ctx, save.bowlFull ? (save.bowlGolden ? BOWL.golden : BOWL.full) : BOWL.empty, bowl.x * TILE - cx, bowl.y * TILE - cy);
 
   // Where the player is walking to.

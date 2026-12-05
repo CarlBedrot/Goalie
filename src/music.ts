@@ -4,7 +4,7 @@
 
 import { audioContext } from './sfx';
 
-export type SongId = 'garden' | 'desert' | 'frost' | 'battle';
+export type SongId = 'garden' | 'desert' | 'frost' | 'forest' | 'battle';
 
 type Song = {
   bpm: number;
@@ -92,6 +92,29 @@ const SONGS: Record<SongId, Song> = {
     bassType: 'triangle',
     bassVol: 0.35,
     drums: { 4: 'tek' },
+    volume: 0.06,
+  },
+  // Cloud forest: a light, bouncy G mixolydian tune with birdsong-like high notes and soft hats.
+  forest: {
+    bpm: 104,
+    melody: [
+      79, 0, 81, 83, 86, 0, 83, 0,
+      84, 0, 83, 81, 79, 0, 0, 0,
+      77, 0, 79, 81, 84, 0, 81, 0,
+      79, 0, 77, 74, 76, 0, 0, 0,
+      79, 0, 83, 86, 91, 0, 88, 86,
+      84, 0, 81, 0, 77, 0, 79, 0,
+      81, 83, 84, 0, 86, 0, 84, 81,
+      79, 0, 0, 0, 0, 0, 0, 0,
+    ],
+    roots: [43, 41, 41, 43, 43, 48, 41, 43],
+    bass: { 0: 0, 2: 7, 4: 12, 6: 7 },
+    lead: 'square',
+    leadVol: 0.16,
+    leadLen: 1.3,
+    bassType: 'triangle',
+    bassVol: 0.4,
+    drums: { 1: 'tek', 3: 'tek', 5: 'tek', 7: 'tek' },
     volume: 0.06,
   },
   // Battle: driving A minor, octave bass on every eighth, kick and snare.
