@@ -13,7 +13,9 @@ const SP = process.argv[2] || require('os').tmpdir();
     const page = await ctx.newPage(); page.on('pageerror', e => errors.push(String(e)));
     await page.goto('http://localhost:4173/?debug'); await page.waitForTimeout(500);
     const s = await page.evaluate(() => window.goalie.save);
-    console.log('migrated pocket:', s.pocket.map(f => f.title + (f.golden ? '*' : '')).join(', '), '| pet has treats?', 'treats' in s.pet);
+    const migrated = s.pocket.map(f => f.title + (f.golden ? '*' : '')).join(', ');
+    console.log('migrated pocket:', migrated, '| pet has treats?', 'treats' in s.pet);
+    if (migrated !== 'Gyllene bär*, Bär, Bär' || 'treats' in s.pet) errors.push('old berries were not moved into the pocket');
     await ctx.close();
   }
   // 2) Full flow on a fresh game
@@ -29,10 +31,14 @@ const SP = process.argv[2] || require('os').tmpdir();
   // tick off "5 armhävningar" and "Läs 3 sidor" (regular goals, not the bonus)
   await page.tap('li.goal >> nth=0 >> .check'); await page.waitForTimeout(150);
   await page.tap('li.goal >> nth=1 >> .check'); await page.waitForTimeout(150);
-  console.log('kickers in list:', await page.locator('li.goal .kicker').count(), '| meta:', await page.locator('.meta').first().textContent());
+  const kickers = await page.locator('li.goal .kicker').count();
+  console.log('kickers in list:', kickers, '| meta:', await page.locator('.meta').first().textContent());
+  if (kickers !== 2) errors.push('ticked goals are not marked as in the pocket');
   // undo the second (still in pocket) -> allowed
   await page.tap('li.goal >> nth=1 >> .check'); await page.waitForTimeout(150);
-  console.log('pocket after undo:', (await g(() => window.goalie.save.pocket)).map(f => f.title));
+  const afterUndo = (await g(() => window.goalie.save.pocket)).map(f => f.title);
+  console.log('pocket after undo:', afterUndo);
+  if (afterUndo.join() !== '5 armhävningar') errors.push('undo did not take the food back');
   await page.tap('[data-act=close]'); await page.waitForTimeout(300);
   await clear(); // hatch messages etc.
   await page.waitForTimeout(3600); await clear();
@@ -46,8 +52,11 @@ const SP = process.argv[2] || require('os').tmpdir();
   await clear();
   const s = await g(() => window.goalie.save);
   console.log('after feeding: pocket', s.pocket.length, 'bowlFull', s.bowlFull, 'hunger', Math.round(s.pet.hunger));
+  if (s.pocket.length !== 0 || s.bowlFull || s.pet.hunger <= 70) errors.push('the pet did not eat the food from the bowl');
   await openGoals();
-  console.log('visible goals:', await page.locator('li.goal .title').allTextContents(), '| eaten:', await page.locator('.eaten').textContent().catch(() => null));
+  const visible = await page.locator('li.goal .title').allTextContents(), eaten = await page.locator('.eaten').textContent().catch(() => null);
+  console.log('visible goals:', visible, '| eaten:', eaten);
+  if (visible.includes('5 armhävningar') || !/5 armhävningar/.test(eaten || '')) errors.push('eaten goal is still on the list');
   await page.screenshot({ path: SP + '/p-goals.png' });
   console.log('errors', JSON.stringify(errors));
   await b.close();

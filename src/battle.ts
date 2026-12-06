@@ -4,6 +4,7 @@
 
 import { drawText, rect, toCanvas, type Sprite } from './gfx';
 import { QUESTIONS, type Question } from './questions';
+import { battleXp } from './state';
 
 export type BattleResult = { won: boolean; fled: boolean; correct: string[]; wrong: string[] };
 /** Colours of the battle backdrop, per world. */
@@ -324,8 +325,7 @@ export function openBattle(o: BattleOpts): void {
       const foeDown = anim.who === 'foe';
       anim = { kind: 'idle', t: 0 };
       o.play(foeDown ? 'victory' : 'bump');
-      // Same formula as battleReward: 1 XP per right answer, +3 for a win.
-      const gain = o.practice ? 0 : (correct.length + (foeDown ? 3 : 0)) * (o.xpMultiplier ?? 1);
+      const gain = o.practice ? 0 : battleXp(correct.length, foeDown, o.xpMultiplier ?? 1);
       expTarget = xpFrac(o.petXp.now + gain);
       setPhase(
         'over',

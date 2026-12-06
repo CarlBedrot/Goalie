@@ -51,7 +51,8 @@ export type Pet = {
 
 export type Goal = { id: string; title: string; category: Category; createdAt: number };
 /** fed: the food from this goal has been put in the bowl, so it no longer shows in today's list. */
-export type Completion = { id: string; xp: number; fed?: boolean };
+/** title: what was done, so deleting and re-adding the same goal can't be completed twice in a day. */
+export type Completion = { id: string; xp: number; fed?: boolean; title?: string };
 /** A completed goal waiting in the pocket to be put in the bowl. Golden = from the daily bonus goal. */
 export type Food = { id: string; day: string; title: string; golden: boolean };
 
@@ -338,14 +339,14 @@ export function completeGoal(s: Save, id: string, now = Date.now()): GameEvent[]
   const goal = bonus ?? s.goals.find((g) => g.id === id);
   if (!goal) return [];
   const list = (s.done[today] ??= []);
-  if (list.some((c) => c.id === id)) return [];
+  if (list.some((c) => c.id === id || (c.title && sameTitle(c.title, goal.title)))) return [];
 
   const p = s.pet;
   const name = p.name;
   const starving = p.stage !== 'egg' && p.hunger <= 0;
   const gain = (bonus ? 2 : 1) * (starving ? XP_PER_GOAL / 2 : XP_PER_GOAL);
   const before = levelOf(p.xp);
-  list.push({ id, xp: gain });
+  list.push({ id, xp: gain, title: goal.title });
   p.xp += gain;
   s.pocket.push({ id, day: today, title: goal.title, golden: !!bonus });
   p.joy = clamp(p.joy + 8);
@@ -384,10 +385,16 @@ export function uncompleteGoal(s: Save, id: string, now = Date.now()): void {
   }
 }
 
-export function addGoal(s: Save, title: string, category: Category): void {
+const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export function addGoal(s: Save, title: string, category: Category, now = Date.now()): void {
   const t = title.trim().slice(0, 48);
   if (!t) return;
-  s.goals.push({ id: uid(), title: t, category, createdAt: Date.now() });
+  // Re-adding a goal that was already completed today keeps that completion: it shows as done and can't be done again
+  // until tomorrow. Otherwise deleting and re-adding a goal would give food and XP over and over.
+  const doneToday = todaysDone(s, now).find((c) => c.title && sameTitle(c.title, t));
+  const id = doneToday && !s.goals.some((g) => g.id === doneToday.id) ? doneToday.id : uid();
+  s.goals.push({ id, title: t, category, createdAt: now });
 }
 
 export function removeGoal(s: Save, id: string): void {
@@ -429,7 +436,15 @@ export function fedToday(s: Save, id: string, now = Date.now()): boolean {
 // ---------- desert battles ----------
 
 /** A battle makes the pet hungry, and food only comes from real goals, so battles can't replace them. */
-export const BATTLE_HUNGER = 8;
+export const BATTLE_HUNGER = 15;
+
+/**
+ * XP from a battle: 1 per right answer, +2 for a win, doubled for golden monsters.
+ * Tuned so the battles one goal's food pays for (30 hunger / 15 per battle = 2) give about as much XP as the goal itself (10).
+ */
+export function battleXp(rightAnswers: number, won: boolean, multiplier = 1): number {
+  return (rightAnswers + (won ? 2 : 0)) * multiplier;
+}
 
 /** Hits the pet can take in a battle. */
 export function petHearts(p: Pet): number {
@@ -440,7 +455,7 @@ export function startBattle(s: Save): void {
   s.pet.hunger = clamp(s.pet.hunger - BATTLE_HUNGER);
 }
 
-/** Book-keeping after a battle: knowledge points, a little XP (1 per right answer, +3 for a win), growth. */
+/** Book-keeping after a battle: knowledge points, a little XP (`battleXp`), growth. */
 /** Spaced repetition, simply: a wrong answer puts the question on the review list; each right answer takes it down a step. */
 export function noteAnswers(s: Save, correctIds: string[], wrongIds: string[]): void {
   const m = s.know.missed;
@@ -461,7 +476,7 @@ export function reviewIds(s: Save): string[] {
 export function battleReward(s: Save, correctIds: string[], won: boolean, foe: string, multiplier = 1): GameEvent[] {
   const p = s.pet;
   const before = levelOf(p.xp);
-  const gain = (correctIds.length + (won ? 3 : 0)) * multiplier;
+  const gain = battleXp(correctIds.length, won, multiplier);
   s.know.points += correctIds.length;
   if (won) {
     s.know.wins += 1;

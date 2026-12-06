@@ -8,7 +8,8 @@ OUT="${1:-$(mktemp -d)}"
 npm run build >/dev/null || { echo "BUILD FAILED"; exit 1; }
 npx vite preview --port 4173 --strictPort >/dev/null 2>&1 &
 SERVER=$!
-trap 'kill $SERVER 2>/dev/null' EXIT
+# npx starts vite as a child process, so stop the server by name too; a leftover server would answer the next run.
+trap 'kill $SERVER 2>/dev/null; pkill -f "vite preview --port 4173" 2>/dev/null' EXIT
 sleep 2
 fail=0
 for t in tests/*.cjs; do

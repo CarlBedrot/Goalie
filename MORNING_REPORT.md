@@ -2,7 +2,7 @@
 
 Spelet: https://carlbedrot.github.io/Goalie/ (ladda om sidan, eller stäng och öppna appen från hemskärmen, för att få den nya versionen).
 
-Tolv körningar mellan 23:20 och 06:40. Allt är testat i en mobilstor webbläsare (11 automatiska tester i `tests/`), pushat till `main` och publicerat.
+Tolv körningar mellan 23:20 och 06:40. Allt är testat i en mobilstor webbläsare (10 automatiska tester i `tests/`; rättat 6 december, det stod 11), pushat till `main` och publicerat.
 
 ## Nytt i spelet
 
@@ -37,6 +37,8 @@ Tolv körningar mellan 23:20 och 06:40. Allt är testat i en mobilstor webbläsa
 ## Det viktiga är oförändrat
 
 Strider kostar hunger, och ett hungrigt husdjur vägrar slåss. Mat får man bara genom att klara riktiga mål. En strid ger 4–7 XP och ett mål 10, så målen driver fortfarande spelet.
+
+*Rättelse 6 december:* jämförelsen ovan var missvisande. Maten från ett mål räckte till ungefär fyra strider, så ett mål var i praktiken värt 2,5–4 gånger sin egen XP. Nu kostar en strid 15 hunger och ger rätta svar + 2 XP, så striderna som ett mål betalar för ger ungefär lika mycket som målet självt.
 
 ## Kända brister
 

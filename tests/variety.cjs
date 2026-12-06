@@ -49,7 +49,7 @@ const SP = process.argv[2] || require('os').tmpdir();
   }
   for (let i = 0; i < 20 && await day.g(() => window.goalie.busy); i++) { await day.ctx.clock.runFor(400); await day.page.touchscreen.tap(200, 300); }
   const s = await day.g(() => window.goalie.save);
-  const gain = s.pet.xp - xp0, expected = (correct + 3) * 2;
+  const gain = s.pet.xp - xp0, expected = (correct + 2) * 2; // battleXp: right answers + 2 for a win, doubled for golden
   console.log('golden battle: right answers', correct, '| xp gained', gain, '(expected', expected + ') | dex', JSON.stringify(s.dex.slurk));
   if (gain !== expected || s.dex.slurk?.gold !== 1) errors.push('golden monster reward wrong');
   await day.ctx.close();

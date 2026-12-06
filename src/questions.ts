@@ -116,8 +116,8 @@ export const QUESTIONS: Question[] = [
   {
     id: 'p99',
     q: 'Vad säger p99-latens på 300 ms?',
-    a: ['99 % av anropen är snabbare än 300 ms', 'Genomsnittet är 300 ms', '99 % av anropen tar minst 300 ms'],
-    why: 'Percentiler visar svansen som medelvärdet döljer. Den långsammaste procenten är ofta det dina mest aktiva användare märker.',
+    a: ['99 % av anropen tar högst 300 ms', 'Genomsnittet är 300 ms', '99 % av anropen tar minst 300 ms'],
+    why: 'p99 = 300 ms betyder att 99 % av anropen tar 300 ms eller mindre och den långsammaste procenten mer. Percentiler visar svansen som medelvärdet döljer, och den märks ofta av dina mest aktiva användare.',
   },
   {
     id: 'throughput',
@@ -270,8 +270,8 @@ export const DATA_QUESTIONS: Question[] = [
   {
     id: 'd-isolation',
     q: 'Vad skyddar transaktionsisolering mot?',
-    a: ['Att samtidiga transaktioner ser varandras halvfärdiga ändringar', 'Att servern tappar ström', 'Att någon läser tabellen utan lösenord'],
-    why: 'Isoleringsnivåer avgör hur mycket parallella transaktioner påverkar varandra. Högre isolering ger färre konstigheter men mindre parallellism.',
+    a: ['Att samtidiga transaktioner stör varandra, t.ex. läser varandras halvfärdiga ändringar', 'Att servern tappar ström', 'Att någon läser tabellen utan lösenord'],
+    why: 'Isoleringsnivån avgör vilka avvikelser som kan uppstå när transaktioner körs samtidigt: smutsiga läsningar, läsningar som ger olika svar inom samma transaktion, förlorade uppdateringar och write skew. Högre isolering ger färre avvikelser men mindre parallellism.',
   },
   {
     id: 'd-deadlock',
@@ -319,7 +319,7 @@ export const DATA_QUESTIONS: Question[] = [
     id: 'c-write-through',
     q: 'Vad innebär write-through-cache?',
     a: ['Varje skrivning går till både cachen och databasen direkt', 'Man skriver bara till cachen och aldrig till databasen', 'Cachen töms vid varje skrivning'],
-    why: 'Cachen är alltid aktuell efter en skrivning, men varje skrivning tar lite längre tid.',
+    why: 'Läsningar efter en skrivning hittar då oftast färskt data i cachen, men varje skrivning tar lite längre tid. Helt garanterat är det inte: samtidiga skrivningar eller ett fel mellan de två skrivningarna kan ändå lämna gammalt data i cachen.',
   },
   {
     id: 'c-write-back',
@@ -382,8 +382,8 @@ export const NET_QUESTIONS: Question[] = [
   {
     id: 'n-401-403',
     q: 'Vad är skillnaden mellan 401 och 403?',
-    a: ['401: du är inte inloggad. 403: du är inloggad men får inte', '401: servern är nere. 403: sidan har flyttat', 'Ingen, de betyder samma sak'],
-    why: '401 Unauthorized handlar egentligen om autentisering (vem är du?), 403 Forbidden om auktorisering (vad får du göra?).',
+    a: ['401: inga giltiga inloggningsuppgifter. 403: servern vägrar, även om du är inloggad', '401: servern är nere. 403: sidan har flyttat', 'Ingen, de betyder samma sak'],
+    why: '401 betyder att anropet saknar giltig autentisering och kan lyckas med rätt uppgifter. 403 betyder att servern förstod anropet men vägrar. Det gäller oavsett om du är inloggad, och att logga in igen hjälper oftast inte.',
   },
   {
     id: 'n-429',
@@ -430,8 +430,8 @@ export const NET_QUESTIONS: Question[] = [
   {
     id: 'n-rtt',
     q: 'Varför tar ett anrop från Stockholm till en server i Australien minst ett par hundra ms?',
-    a: ['Ljuset i fibern behöver tid för den långa vägen fram och tillbaka', 'Servrar i Australien är långsammare', 'Det beror på tidsskillnaden'],
-    why: 'Avstånd sätter en undre gräns för latensen. Därför placerar man servrar och CDN nära användarna.',
+    a: ['Avståndet: ljuset i fibern behöver tid, och kablarna går långa omvägar', 'Servrar i Australien är långsammare', 'Det beror på tidsskillnaden'],
+    why: 'Fågelvägen är ungefär 15 600 km och ljus i fiber går cirka 200 000 km/s, så bara fysiken ger runt 155 ms fram och tillbaka. Omvägar i kablarna och routrar längs vägen gör att det i praktiken ofta blir 250–300 ms. Därför placerar man servrar och CDN nära användarna.',
   },
   {
     id: 'n-keepalive',
@@ -448,8 +448,8 @@ export const NET_QUESTIONS: Question[] = [
   {
     id: 'n-cors',
     q: 'Vad styr CORS?',
-    a: ['Vilka andra webbplatser som får anropa ditt API från en webbläsare', 'Hur snabbt ditt API svarar', 'Vilka IP-adresser som får pinga servern'],
-    why: 'Webbläsaren blockerar som standard anrop till andra domäner. Servern talar om med headers vilka ursprung som är tillåtna.',
+    a: ['Vilka andra webbplatser som får läsa svaren från ditt API i en webbläsare', 'Hur snabbt ditt API svarar', 'Vilka IP-adresser som får pinga servern'],
+    why: 'Webbläsaren skickar ofta anropet ändå, men låter inte sidan läsa svaret om inte servern tillåter det med headers som Access-Control-Allow-Origin. Det gäller andra origins: schema, värd och port, inte bara domänen.',
   },
   {
     id: 'n-jwt',
