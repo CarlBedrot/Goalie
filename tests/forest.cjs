@@ -8,7 +8,7 @@ const SP = process.argv[2] || require('os').tmpdir();
   const now = new Date('2026-06-10T14:00:00').getTime();
   await ctx.addInitScript((now) => { if (sessionStorage.getItem('s')) return; sessionStorage.setItem('s', '1');
     localStorage.setItem('goalie.save.v1', JSON.stringify({ v: 1, pet: { name: 'Pip', stage: 'adult', form: 'heart', xp: 1500, hunger: 95, joy: 60, points: { body: 1, mind: 1, heart: 9, home: 0 }, bornAt: now },
-      goals: [], done: {}, pocket: [], streak: { count: 0, last: null }, lastTick: now, lastOpenDay: '2026-06-10', bowlFull: false, seenIntro: true, seenDesert: true, seenFrost: true, sound: false, music: false })); }, now);
+      goals: [], done: {}, pocket: [], streak: { count: 0, last: null }, lastTick: now, lastOpenDay: '2026-06-10', bowlFull: false, seenIntro: true, seenDesert: true, seenFrost: true, sound: false, music: false, badges: ['desert', 'frost'] })); }, now);
   const page = await ctx.newPage(); page.on('pageerror', e => errors.push(String(e)));
   await page.goto('http://localhost:4173/?debug'); await ctx.clock.runFor(400);
   const g = (f) => page.evaluate(f);

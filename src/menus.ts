@@ -78,6 +78,9 @@ function close(h: MenuHost) {
 
 const days = (n: number) => `${n} ${n === 1 ? 'dag' : 'dagar'}`;
 
+/** Which badge opens which world (same rule as UNLOCK in main.ts). */
+const LOCKS: Record<string, [string, string]> = { frost: ['desert', 'Sandmärket'], forest: ['frost', 'Frostmärket'] };
+
 /** The last five weeks as a Monday-first grid; darker cells mean more goals that day. */
 function calendar(s: Save): string {
   const done = history(s);
@@ -329,6 +332,7 @@ export function openStatus(h: MenuHost): void {
                 `<div class="world${seen ? '' : ' unseen'}" style="--w:${color};grid-column:${col};grid-row:${row}">
                   <b>${seen ? name : '???'}</b>
                   ${boss ? `<small>${s.badges.includes(id as string) ? '★ ' + boss + ' besegrad' : seen ? 'Boss: ' + boss : ''}</small>` : ''}
+                  ${LOCKS[id as string] && !s.badges.includes(LOCKS[id as string][0]) ? `<small>🔒 Kräver ${LOCKS[id as string][1]}</small>` : ''}
                 </div>`,
             )
             .join('')}

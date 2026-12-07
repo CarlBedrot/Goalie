@@ -359,12 +359,36 @@ let travel: { to: ZoneId; t: number; swapped: boolean } | null = null;
 let banner: { text: string; t: number } | null = null;
 
 /** Walk off the edge of a world: fade to black, change world, fade back in. */
+/** Worlds behind a boss: the badge from the previous world's boss opens the way. */
+const UNLOCK: Partial<Record<ZoneId, { badge: ZoneId; boss: string }>> = {
+  frost: { badge: 'desert', boss: 'Skorpis i Solsandsöknen' },
+  forest: { badge: 'frost', boss: 'Istroll i Frostgrottan' },
+};
+const isLocked = (id: ZoneId) => !!UNLOCK[id] && !save.badges.includes(UNLOCK[id]!.badge);
+
+/** Exits in the current world that lead to a locked world, with their tiles (a boulder is drawn on them). */
+function lockedExits(): { x: number; y: number }[] {
+  return Object.entries(EXITS)
+    .filter(([, e]) => e.zone === currentZone() && isLocked(e.to))
+    .map(([ch]) => find(ch));
+}
+
 function startTravel(id: ZoneId) {
   target = null;
   if (inGarden() && save.pet.stage === 'egg' && id !== 'house') {
     player.place(gardenExit.x - 1, gardenExit.y);
     player.dir = 'left';
     return say('Öknen är farlig på egen hand. Kläck ägget först, så kan ditt husdjur följa med!');
+  }
+  const lock = UNLOCK[id];
+  if (lock && isLocked(id)) {
+    // Step back off the exit and explain what opens it.
+    const [ch, exit] = Object.entries(EXITS).find(([, e]) => e.zone === currentZone() && e.to === id)!;
+    const at = find(ch);
+    player.place(at.x + exit.inward[0], at.y + exit.inward[1]);
+    player.dir = dirTo(-exit.inward[0], -exit.inward[1]);
+    sfx.bump();
+    return say(`En stor sten blockerar vägen till ${ZONE_NAMES[id]}. Besegra ${lock.boss} och få ${BADGES[lock.badge]} för att komma förbi.`);
   }
   travel = { to: id, t: 0, swapped: false };
   sfx.open();
@@ -936,6 +960,7 @@ function drawWorld(time: number) {
   const { cx, cy } = camera();
   rect(ctx, 0, 0, VW, VH, 2);
   ctx.drawImage(background(), -cx, -cy);
+  for (const at of lockedExits()) draw(ctx, TILE_ART.o, at.x * TILE - cx, at.y * TILE - cy);
 
   const waterFrame = WATER_FRAMES[Math.floor(time / 450) % WATER_FRAMES.length];
   for (let y = Math.max(0, Math.floor(cy / TILE)); y <= Math.floor((cy + VH) / TILE); y++)
@@ -1205,6 +1230,7 @@ if (new URLSearchParams(location.search).has('debug')) {
       },
       monsters,
       here,
+      startTravel,
       lookForUpdate,
       get updateReady() {
         return updateReady;

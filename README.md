@@ -20,14 +20,14 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
 - **Repetition och träning:** frågor du svarat fel på kommer först i nästa strid tills du kan dem. Vid träningsdockan i trädgården kan du öva utan att husdjuret blir hungrigt (men utan XP).
 - **Huset:** gå in genom dörren. Sängen ger husdjuret extra glädje när ni sover där på kvällen, och i bokhyllan kan du läsa på inför striderna.
 - **Öknen:** följ stigen österut ur trädgården. Husdjuret följer med, och bland dynerna strövar monster (Sandslurk, Taggis, Skorpis).
-- **Molnskogen:** västerut från Frostgrottan. Frågor om nätverk och API:er, och bossen Ovädret.
+- **Molnskogen:** västerut från Frostgrottan, öppnas med Frostmärket (slå Istroll). Frågor om nätverk och API:er, och bossen Ovädret.
 - **Gyllene monster:** ibland dyker ett gyllene monster upp. Det glittrar och ger dubbel XP.
 - **På natten** är monstren livligare, och i varje värld dyker ett extra monster upp.
 - **Världskarta:** under STATUS ser du vilka världar du besökt och var bossarna finns.
 - **Uppdateringar:** när en ny version publicerats visas knappen UPPDATERA! i spelet. Under STATUS ser du vilken version du har och kan söka efter uppdatering.
 - **Monsterbok:** under STATUS ser du alla monster. De du inte mött än är svarta siluetter.
 - **Bossar och märken:** varje värld har en boss (Skorpis, Istroll, Ovädret). Första vinsten ger världens märke, som syns under STATUS.
-- **Frostgrottan:** norrut från öknen. Starkare monster (Frostis, Pingla, Istroll) och frågor om databaser och cache.
+- **Frostgrottan:** norrut från öknen, öppnas när du slagit Skorpis och fått Sandmärket. Starkare monster (Frostis, Pingla, Istroll) och frågor om databaser och cache.
 - **Strider med kunskap:** tryck på ett monster för att utmana det. Varje rätt svar på en fråga om systemdesign är ett anfall (svarar du inom 8 sekunder blir det en kritisk träff med dubbel skada), varje fel svar
   ger monstret en träff. Efter varje svar får du en kort förklaring. Vinster ger lite XP och kunskapspoäng (se STATUS).
   Varje strid gör husdjuret hungrigare, och mat får man bara av riktiga mål.
