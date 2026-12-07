@@ -34,7 +34,7 @@ import {
   type GameEvent,
   type Look,
 } from './state';
-import { EXITS, GARDEN_H, GARDEN_W, Mover, TILE, arrival, background, currentZone, dirTo, find, mapSize, setZone, stepToward, tileAt, walkable, type ZoneId } from './world';
+import { EXITS, Mover, TILE, arrival, background, currentZone, dirTo, find, mapSize, setZone, stepToward, tileAt, walkable, type ZoneId } from './world';
 
 // ---------- setup ----------
 
@@ -60,8 +60,6 @@ const pet = new Mover(5, 5);
 const inGarden = () => currentZone() === 'garden';
 
 // The view is scaled so it never shows more than the smallest zone (the garden).
-const MAP_PX_W = GARDEN_W * TILE;
-const MAP_PX_H = GARDEN_H * TILE;
 
 // ---------- worlds and their monsters ----------
 
@@ -165,16 +163,23 @@ let SAFE_TOP = 0;
 let SAFE_BOTTOM = 0;
 const safeProbe = document.getElementById('safe')!;
 
+/** Game pixels along the screen's short side, at least: sets how far the view is zoomed out. */
+const VIEW_SHORT = 160;
+
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  SCALE = Math.max(2, Math.ceil(w / MAP_PX_W), Math.ceil(h / MAP_PX_H), Math.ceil(Math.min(w, h) / 180));
-  VW = Math.ceil(w / SCALE);
-  VH = Math.ceil(h / SCALE);
+  // Scale by a whole number of *device* pixels, so pixels stay square and sharp while the zoom can be
+  // finer than whole CSS pixels (on a 3x phone, 7 device px = 2.33 CSS px per game pixel).
+  const dpr = window.devicePixelRatio || 1;
+  const dev = Math.max(Math.ceil(2 * dpr), Math.floor((dpr * Math.min(w, h)) / VIEW_SHORT));
+  SCALE = dev / dpr;
+  VW = Math.ceil((w * dpr) / dev);
+  VH = Math.ceil((h * dpr) / dev);
   canvas.width = VW;
   canvas.height = VH;
-  canvas.style.width = `${VW * SCALE}px`;
-  canvas.style.height = `${VH * SCALE}px`;
+  canvas.style.width = `${(VW * dev) / dpr}px`;
+  canvas.style.height = `${(VH * dev) / dpr}px`;
   const probe = getComputedStyle(safeProbe);
   SAFE_TOP = Math.ceil(parseFloat(probe.paddingTop) / SCALE);
   SAFE_BOTTOM = Math.ceil(parseFloat(probe.paddingBottom) / SCALE);
@@ -968,17 +973,25 @@ function update(dt: number) {
 
 // ---------- render ----------
 
+/** The part of the screen not covered by the HUD (top) and the MÅL/STATUS buttons (bottom). */
+const viewTop = () => SAFE_TOP + HUD_H;
+const viewBottom = () => SAFE_BOTTOM + 21;
+
 function camera() {
-  const center = (pos: number, view: number, size: number) =>
-    view >= size ? -Math.floor((view - size) / 2) : Math.round(Math.max(0, Math.min(size - view, pos + 8 - view / 2)));
-  // Keep the player a little below the HUD's centre so the top bar doesn't cover them.
+  // Follow the player inside the free area [lo, view - hi], so the map's edge rows can scroll out from
+  // under the HUD and the buttons instead of being hidden behind them; a map that fits is centred.
+  const follow = (pos: number, view: number, size: number, lo: number, hi: number) => {
+    const free = view - lo - hi;
+    if (free >= size) return -(lo + Math.floor((free - size) / 2));
+    return Math.round(Math.max(-lo, Math.min(size - view + hi, pos + 8 - lo - free / 2)));
+  };
   const { w, h } = mapSize();
-  return { cx: center(player.x, VW, w * TILE), cy: center(player.y - (SAFE_TOP + HUD_H) / 2, VH, h * TILE) };
+  return { cx: follow(player.x, VW, w * TILE, 0, 0), cy: follow(player.y, VH, h * TILE, viewTop(), viewBottom()) };
 }
 
 function drawWorld(time: number) {
   const { cx, cy } = camera();
-  rect(ctx, 0, 0, VW, VH, 2);
+  rect(ctx, 0, 0, VW, VH, 3);
   ctx.drawImage(background(), -cx, -cy);
   for (const at of lockedExits()) draw(ctx, TILE_ART.o, at.x * TILE - cx, at.y * TILE - cy);
 

@@ -169,9 +169,6 @@ export function arrival(to: ZoneId, from: ZoneId): { player: [number, number]; p
 export function mapSize(id: ZoneId = zone): { w: number; h: number } {
   return { w: ZONES[id].map[0].length, h: ZONES[id].map.length };
 }
-/** The garden is the smallest zone; the view is scaled so it never shows more than this. */
-export const GARDEN_W = ZONES.garden.map[0].length;
-export const GARDEN_H = ZONES.garden.map.length;
 
 export function tileAt(x: number, y: number): string {
   return ZONES[zone].map[y]?.[x] ?? ZONES[zone].edge;
