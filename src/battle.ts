@@ -4,7 +4,7 @@
 
 import { drawText, rect, toCanvas, type Sprite } from './gfx';
 import { QUESTIONS, type Question } from './questions';
-import { battleXp } from './state';
+import { ABILITIES, CATEGORY_ORDER, battleXp, type Category } from './state';
 
 export type BattleResult = { won: boolean; fled: boolean; correct: string[]; wrong: string[] };
 /** Colours of the battle backdrop, per world. */
@@ -28,8 +28,11 @@ export type BattleOpts = {
   mastered: string[];
   /** Questions answered wrong before; they are asked first. */
   review?: string[];
-  /** A practice battle against the training dummy: no XP, nothing at stake. */
+  /** A practice battle against the training dummy: no XP, nothing at stake, no abilities. */
   practice?: boolean;
+  /** Ability charges left, and how to spend one (it saves at once); left out in practice. */
+  charges?: Record<Category, number>;
+  useCharge?(c: Category): boolean;
   play(name: 'goal' | 'bump' | 'level' | 'blip' | 'hit' | 'faint' | 'victory'): void;
   onDone(result: BattleResult): void;
 };
@@ -85,6 +88,11 @@ export function openBattle(o: BattleOpts): void {
   let phase: 'intro' | 'question' | 'answered' | 'over' = 'intro';
   let message = o.practice ? `Träningsdags! ${o.petName} ställer sig mot ${o.foe.name}.` : `En vild ${o.foe.name} dyker upp!`;
   let running = true;
+  // Ability effects waiting for the next answer.
+  let power = false;
+  let shield = false;
+  /** Bumped every time a question is asked, so a delayed auto-advance can't skip a newer one. */
+  let asked = 0;
   const openedAt = performance.now();
   let askedAt = 0;
   // The EXP bar: shown fraction of the way to the next level; after a win it fills with the XP earned.
@@ -240,6 +248,18 @@ export function openBattle(o: BattleOpts): void {
 
   // ---------- DOM ----------
 
+  /** Can this ability do anything right now? */
+  const usable = (c: Category) =>
+    c === 'body' ? !power : c === 'mind' ? answers.length > 2 : c === 'heart' ? myHp < myMax : !shield;
+  const abilityRow = () => {
+    if (!o.charges) return '';
+    const ready = [power ? 'Kraft laddad' : '', shield ? 'Sköld uppe' : ''].filter(Boolean).join(' · ');
+    return `<div class="abilities" aria-label="Förmågor">${CATEGORY_ORDER.map((c) => {
+      const n = o.charges![c];
+      return `<button class="ability tag-${c}" data-ab="${c}" ${n > 0 && usable(c) ? '' : 'disabled'} title="${esc(ABILITIES[c].what)}">${ABILITIES[c].name} <b>${n}</b></button>`;
+    }).join('')}</div>${ready ? `<p class="ready">${ready}</p>` : ''}`;
+  };
+
   const render = () => {
     const right = picked === question.a[0];
     const over = phase === 'over';
@@ -248,6 +268,7 @@ export function openBattle(o: BattleOpts): void {
     else if (phase === 'question')
       body = `<p class="bmsg q">${esc(question.q)}</p>
         <div class="answers">${answers.map((a, i) => `<button class="answer" data-i="${i}">${esc(a)}</button>`).join('')}</div>
+        ${abilityRow()}
         <button class="chip flee" data-act="flee">Fly</button>`;
     else
       body = `<p class="bmsg">${esc(message)}</p>
@@ -269,7 +290,10 @@ export function openBattle(o: BattleOpts): void {
   const setPhase = (p: typeof phase, msg?: string) => {
     phase = p;
     if (msg) message = msg;
-    if (p === 'question') askedAt = performance.now();
+    if (p === 'question') {
+      askedAt = performance.now();
+      asked++;
+    }
     render();
     typewriter();
   };
@@ -355,33 +379,65 @@ export function openBattle(o: BattleOpts): void {
     if (!el || (el as HTMLButtonElement).disabled) return;
     if (el.dataset.act === 'flee') return close(true);
     if (el.dataset.act === 'end') return close(false);
-    if (el.dataset.act === 'next') {
-      question = deck.shift() ?? shuffle(pool)[0];
-      answers = shuffle(question.a);
-      picked = null;
-      o.play('blip');
-      return setPhase('question');
+    if (el.dataset.act === 'next') return nextQuestion();
+    if (el.dataset.ab && phase === 'question' && o.charges && o.useCharge) {
+      const c = el.dataset.ab as Category;
+      if (!usable(c) || !o.useCharge(c)) return;
+      o.charges[c] -= 1;
+      if (c === 'body') power = true;
+      else if (c === 'home') shield = true;
+      else if (c === 'heart') myHp = Math.min(myMax, myHp + 1);
+      else {
+        // Focus: drop a wrong answer, leaving two to choose from.
+        const wrongOnes = shuffle(answers.filter((a) => a !== question.a[0])).slice(0, answers.length - 2);
+        answers = answers.filter((a) => !wrongOnes.includes(a));
+      }
+      o.play(c === 'heart' ? 'goal' : 'level');
+      return render();
     }
     if (el.dataset.i !== undefined && phase === 'question') {
       picked = answers[Number(el.dataset.i)];
-      if (picked === question.a[0]) {
+      const right = picked === question.a[0];
+      const turn = asked;
+      if (right) {
         correct.push(question.id);
         const crit = (performance.now() - askedAt) / 1000 <= CRIT_SECONDS;
-        foeHp = Math.max(0, foeHp - (crit ? 2 : 1));
-        anim = { kind: 'attack', by: 'me', crit, t: 0 };
+        const boost = power ? 1 : 0;
+        power = false;
+        foeHp = Math.max(0, foeHp - (crit ? 2 : 1) - boost);
+        anim = { kind: 'attack', by: 'me', crit: crit || !!boost, t: 0 };
         o.play('hit');
-        setPhase('answered', `${o.petName} använder ${o.petMove}!${crit ? ' Kritisk träff!' : ''}`);
+        setPhase('answered', `${o.petName} använder ${o.petMove}!${boost ? ' Med extra kraft!' : ''}${crit ? ' Kritisk träff!' : ''}`);
       } else {
-        myHp -= 1;
         wrong.push(question.id);
-        anim = { kind: 'attack', by: 'foe', crit: false, t: 0 };
-        o.play('bump');
-        setPhase('answered', `${o.foe.name} använder ${o.foe.move}! Rätt svar var: ${question.a[0]}.`);
+        if (shield) {
+          shield = false;
+          anim = { kind: 'idle', t: 0 };
+          o.play('bump');
+          setPhase('answered', `${o.foe.name} använder ${o.foe.move}, men skölden tar smällen! Rätt svar var: ${question.a[0]}.`);
+        } else {
+          myHp -= 1;
+          anim = { kind: 'attack', by: 'foe', crit: false, t: 0 };
+          o.play('bump');
+          setPhase('answered', `${o.foe.name} använder ${o.foe.move}! Rätt svar var: ${question.a[0]}.`);
+        }
       }
-      // Enable "next" once the attack has played out.
-      setTimeout(() => running && phase === 'answered' && render(), 1200);
+      // Once the attack has played out: a right answer moves on by itself; after a wrong one, "next" waits so the
+      // explanation can be read.
+      setTimeout(() => {
+        if (!running || phase !== 'answered' || asked !== turn) return;
+        if (right && foeHp > 0) setTimeout(() => running && phase === 'answered' && asked === turn && nextQuestion(), 1300);
+        render();
+      }, 1200);
     }
   };
+  function nextQuestion() {
+    question = deck.shift() ?? shuffle(pool)[0];
+    answers = shuffle(question.a);
+    picked = null;
+    o.play('blip');
+    setPhase('question');
+  }
   root.onsubmit = null;
   root.onchange = null;
   root.hidden = false;

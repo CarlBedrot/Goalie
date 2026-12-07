@@ -7,8 +7,9 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
 
 - Du styr en figur i en liten trädgård. Ditt husdjur (först ett ägg) bor där.
 - **Mål** (knappen MÅL nere till vänster, eller skylten): sätt små mål som "5 armhävningar", "Läs 3 sidor" eller "Ring mamma". Målen kommer tillbaka varje dag.
-- Varje mål du bockar av ger **XP** och hamnar **i fickan som mat**. Första målet kläcker ägget.
-- Lägg maten i **skålen** (gå fram och tryck), så går husdjuret dit och äter. Då försvinner målet från dagens lista.
+- Varje mål du bockar av ger **XP** och blir **mat**. Första målet kläcker ägget.
+- När du stänger MÅL läggs maten i **skålen** av sig själv, och husdjuret går dit och äter. Är ni ute i en annan värld äter det direkt. Uppätna mål försvinner från dagens lista.
+- **Förmågor:** varje mål laddar en förmåga för striderna (högst 3 av varje): Kropp → **Kraft** (nästa rätta svar gör en extra skada), Sinne → **Fokus** (tar bort ett fel svar), Hjärta → **Värme** (läker ett hjärta), Hem → **Sköld** (stoppar skadan från nästa fel svar). Bonusmålet laddar två. Vad du gör i verkligheten avgör alltså hur du kan slåss.
 - Husdjuret blir hungrigt och mindre glatt med tiden, även när appen är stängd.
 - **Utveckling:** Ägg → Bebis (första målet) → Unge (nivå 4) → vuxen form (nivå 8).
   Den vuxna formen beror på vilken kategori du klarat flest mål i:
@@ -30,7 +31,7 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
 - **Bossar och märken:** varje värld har en boss (Skorpis, Istroll, Ovädret). Första vinsten ger världens märke, som syns under STATUS.
 - **Frostgrottan:** norrut från öknen, öppnas när du slagit Skorpis och fått Sandmärket. Starkare monster (Frostis, Pingla, Istroll) och frågor om databaser och cache.
 - **Strider med kunskap:** tryck på ett monster för att utmana det. Varje rätt svar på en fråga om systemdesign är ett anfall (svarar du inom 8 sekunder blir det en kritisk träff med dubbel skada), varje fel svar
-  ger monstret en träff. Efter varje svar får du en kort förklaring. Vinster ger lite XP och kunskapspoäng (se STATUS).
+  ger monstret en träff. Efter varje svar får du en kort förklaring; efter ett rätt svar går striden vidare av sig själv. Vinster ger lite XP.
   Varje strid gör husdjuret hungrigare, och mat får man bara av riktiga mål.
 - **Dag och natt:** husdjuret sover mellan 21 och 7 (det vaknar bara om det finns mat i skålen). På vintern snöar det.
 - **Musik:** egen låt i varje värld och en snabbare låt under strider, går att stänga av under STATUS. På iPhone hörs den inte när telefonen står på ljudlöst.

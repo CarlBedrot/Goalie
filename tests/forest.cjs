@@ -49,7 +49,7 @@ const SP = process.argv[2] || require('os').tmpdir();
   console.log('status badges:', await page.locator('dt:has-text("Märken") + dd').textContent());
   await page.locator('dt:has-text("Märken")').scrollIntoViewIfNeeded();
   await page.screenshot({ path: SP + '/fo-status.png' });
-  const dexHead = await page.locator('h3:has-text("Monsterbok")').textContent();
+  const dexHead = await page.locator('summary:has-text("Monsterbok")').textContent();
   const known = await page.locator('.dex-card:not(.unknown) b').allTextContents();
   console.log('monster book:', dexHead, '| known:', known.join(','), '| dex:', JSON.stringify(s.dex));
   if (dexHead.trim() !== 'Monsterbok · 1/9' || known.join() !== 'Ovädret' || s.dex.ovader?.beaten !== 1) errors.push('monster book wrong');

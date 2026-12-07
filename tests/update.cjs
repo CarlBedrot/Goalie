@@ -21,6 +21,7 @@ const SP = process.argv[2] || require('os').tmpdir();
   // Same build on the server.
   await page.keyboard.press('Shift'); await page.waitForTimeout(400);
   const version = await page.locator('h3:has-text("Version") + p').textContent();
+  await page.tap('summary:has-text("Inställningar")'); await page.waitForTimeout(200);
   await page.locator('[data-act=check-update]').scrollIntoViewIfNeeded();
   await page.tap('[data-act=check-update]'); await page.waitForTimeout(800);
   const note = await page.locator('[data-act=check-update] + .hint').textContent();

@@ -29,6 +29,8 @@ import {
   type GameEvent,
   type HatId,
   type Save,
+  ABILITIES,
+  MAX_CHARGES,
 } from './state';
 
 export type MenuHost = {
@@ -120,7 +122,6 @@ export function openGoals(h: MenuHost): void {
     const bonus = bonusFor(s);
     const visible = s.goals.filter((g) => !fed.has(g.id));
     const eatenTitles = [...(fed.has(bonus.id) ? [bonus.title] : []), ...s.goals.filter((g) => fed.has(g.id)).map((g) => g.title)];
-    const pocketLabel = s.pocket.length ? ` · ${s.pocket.length} i fickan` : '';
     const have = new Set(s.goals.map((g) => g.title.toLowerCase()));
     const suggestions = CATEGORIES[pickedCategory].suggestions.filter((t) => !have.has(t.toLowerCase()));
     show(`
@@ -129,7 +130,7 @@ export function openGoals(h: MenuHost): void {
           <h2>Dagens mål</h2>
           <button class="x" data-act="close" aria-label="Stäng">✕</button>
         </header>
-        <p class="meta">${regularDoneCount(s)}/${s.goals.length} klara · svit ${days(currentStreak(s))}${pocketLabel}</p>
+        <p class="meta">${regularDoneCount(s)}/${s.goals.length} klara · svit ${days(currentStreak(s))}</p>
         ${
           fed.has(bonus.id)
             ? ''
@@ -137,7 +138,7 @@ export function openGoals(h: MenuHost): void {
                 const isDone = done.has(bonus.id);
                 return `<div class="goal bonus${isDone ? ' done' : ''}">
             <button class="check" data-act="toggle" data-id="${bonus.id}" aria-pressed="${isDone}" aria-label="${isDone ? 'Ångra' : 'Klar'}: ${esc(bonus.title)}">${isDone ? '✓' : '★'}</button>
-            <span class="goal-text"><span class="kicker">${isDone ? 'I fickan · lägg den i skålen' : 'Dagens bonusmål · dubbel XP + gyllene mat'}</span><span class="title">${esc(bonus.title)}</span><span class="tag tag-${bonus.category}">${CATEGORIES[bonus.category].label}</span></span>
+            <span class="goal-text"><span class="kicker">${isDone ? 'Klar · blir mat när du stänger' : 'Dagens bonusmål · dubbel XP + gyllene mat'}</span><span class="title">${esc(bonus.title)}</span><span class="tag tag-${bonus.category}">${CATEGORIES[bonus.category].label}</span></span>
           </div>`;
               })()
         }
@@ -149,7 +150,7 @@ export function openGoals(h: MenuHost): void {
               const isDone = done.has(g.id);
               return `<li class="goal${isDone ? ' done' : ''}">
                 <button class="check" data-act="toggle" data-id="${g.id}" aria-pressed="${isDone}" aria-label="${isDone ? 'Ångra' : 'Klar'}: ${esc(g.title)}">${isDone ? '✓' : ''}</button>
-                <span class="goal-text">${isDone ? '<span class="kicker">I fickan · lägg den i skålen</span>' : ''}<span class="title">${esc(g.title)}</span><span class="tag tag-${g.category}">${CATEGORIES[g.category].label}</span></span>
+                <span class="goal-text">${isDone ? '<span class="kicker">Klar · blir mat när du stänger</span>' : ''}<span class="title">${esc(g.title)}</span><span class="tag tag-${g.category}">${CATEGORIES[g.category].label}</span></span>
                 <button class="del${armed === g.id ? ' armed' : ''}" data-act="remove" data-id="${g.id}" aria-label="${armed === g.id ? 'Tryck igen för att ta bort' : 'Ta bort'} ${esc(g.title)}">${armed === g.id ? 'Ta bort?' : '×'}</button>
               </li>`;
             })
@@ -172,7 +173,7 @@ export function openGoals(h: MenuHost): void {
                 .join('')}</div>`
             : ''
         }
-        <p class="hint">Bocka av ett mål när du gjort det. Då hamnar det i fickan som mat. Gå till skålen och lägg i det, så äter ${esc(s.pet.name)} upp det och målet är klart för i dag. Målen kommer tillbaka varje dag.</p>
+        <p class="hint">Bocka av ett mål när du gjort det. Det blir mat åt ${esc(s.pet.name)} och laddar en förmåga för striderna: ${CATEGORY_ORDER.map((c) => `${CATEGORIES[c].label} → ${ABILITIES[c].name}`).join(', ')}. Målen kommer tillbaka varje dag.</p>
       </section>`);
   };
 
@@ -261,7 +262,6 @@ export function openStatus(h: MenuHost): void {
     const lvl = levelOf(p.xp);
     const lo = xpForLevel(lvl);
     const hi = xpForLevel(lvl + 1);
-    const totalPoints = CATEGORY_ORDER.reduce((n, c) => n + p.points[c], 0);
     const next =
       p.stage === 'egg'
         ? 'Kläcks när du klarar ditt första mål.'
@@ -271,6 +271,8 @@ export function openStatus(h: MenuHost): void {
             ? `Utvecklas på nivå ${ADULT_LEVEL}. Formen beror på vilka mål du klarar mest.`
             : `Fullvuxen ${lookName(p)}.`;
     const age = p.bornAt ? Math.floor((Date.now() - p.bornAt) / 86_400_000) : 0;
+    // Re-rendering keeps the sections the player had opened.
+    const opened = new Set([...root.querySelectorAll<HTMLDetailsElement>('details[open] > summary')].map((x) => x.textContent?.split(' ·')[0] ?? ''));
     show(`
       <section class="panel" role="dialog" aria-label="Status">
         <header class="panel-head">
@@ -291,20 +293,18 @@ export function openStatus(h: MenuHost): void {
           <dt>Märken</dt><dd>${[['desert', 'Sandmärket', '#e0b050'], ['frost', 'Frostmärket', '#7cc0f0'], ['forest', 'Molnmärket', '#5aa874']]
             .map(([z, n, c]) => `<span class="badge${s.badges.includes(z) ? '' : ' locked'}" style="--b:${c}" title="${n}">${s.badges.includes(z) ? n : '?'}</span>`)
             .join('')}</dd>
-          <dt>Kunskap</dt><dd>${s.know.points} poäng · ${s.know.wins} ${s.know.wins === 1 ? 'seger' : 'segrar'} · ${s.know.mastered.length}/${ALL_QUESTIONS.length} frågor klarade${Object.keys(s.know.missed).length ? ` · ${Object.keys(s.know.missed).length} att repetera` : ''}</dd>
-          <dt>Fickan</dt><dd>${s.pocket.length ? s.pocket.map((f) => esc(f.title) + (f.golden ? ' (gyllene)' : '')).join(', ') : 'tom'}</dd>
         </dl>
         <p class="hint">${next}</p>
-        <h3>Klarade mål per kategori</h3>
-        <dl class="stats">
+        <h3>Förmågor</h3>
+        <ul class="abilities-list">
           ${CATEGORY_ORDER.map(
-            (c) => `<dt>${CATEGORIES[c].label}</dt><dd>${meter(p.points[c], Math.max(1, totalPoints))} <small>${p.points[c]}</small></dd>`,
+            (c) => `<li><span class="tag tag-${c}">${ABILITIES[c].name}</span> <b>${s.charges[c]}/${MAX_CHARGES}</b> <small>${ABILITIES[c].what[0].toUpperCase() + ABILITIES[c].what.slice(1)}. Laddas av ${ABILITIES[c].from} (${p.points[c]} klarade).</small></li>`,
           ).join('')}
-        </dl>
+        </ul>
         ${(() => {
           const all = h.monsters();
           const known = all.filter((mo) => s.dex[mo.kind]?.seen).length;
-          return `<h3>Monsterbok · ${known}/${all.length}</h3>
+          return `<details><summary>Monsterbok · ${known}/${all.length}</summary>
         <div class="dex">${all
           .map((mo, i) => {
             const e = s.dex[mo.kind];
@@ -316,9 +316,9 @@ export function openStatus(h: MenuHost): void {
               ${e?.gold ? `<small class="gold">★ gyllene x${e.gold}</small>` : ''}
             </div>`;
           })
-          .join('')}</div>`;
+          .join('')}</div></details>`;
         })()}
-        <h3>Världskarta</h3>
+        <details><summary>Världskarta</summary>
         <div class="worldmap" aria-label="Världskarta">
           ${[
             ['forest', 'Molnskogen', s.seenForest, 'Ovädret', '#7cc890', 1, 1],
@@ -338,9 +338,12 @@ export function openStatus(h: MenuHost): void {
             .join('')}
         </div>
         <p class="hint">Trädgården ↔ öknen österut, öknen ↔ grottan norrut, grottan ↔ skogen västerut. Huset nås genom dörren.</p>
-        <h3>Dagbok</h3>
+        <p class="meta">Kunskap: ${s.know.mastered.length}/${ALL_QUESTIONS.length} frågor klarade${Object.keys(s.know.missed).length ? ` · ${Object.keys(s.know.missed).length} att repetera` : ''}</p>
+        </details>
+        <details><summary>Dagbok</summary>
         ${calendar(s)}
-        <h3>Hattar</h3>
+        </details>
+        <details><summary>Hattar</summary>
         <div class="hats" role="radiogroup" aria-label="Hatt">
           <label class="hat-pick"><input type="radio" name="hat" value="" ${s.hat ? '' : 'checked'} /><span>Ingen</span></label>
           ${HATS.map((hat) =>
@@ -349,6 +352,8 @@ export function openStatus(h: MenuHost): void {
               : `<span class="hat-pick locked">${hat.name} · ${days(hat.days)} i rad</span>`,
           ).join('')}
         </div>
+        </details>
+        <details><summary>Inställningar</summary>
         <h3>Påminnelser</h3>
         ${pushHtml}
         <h3>Version</h3>
@@ -360,7 +365,9 @@ export function openStatus(h: MenuHost): void {
         <button class="danger${armed === 'reset' ? ' armed' : ''}" data-act="reset">${
           armed === 'reset' ? 'Säker? Husdjuret försvinner, målen sparas. Tryck igen.' : 'Börja om med ett nytt ägg'
         }</button>
+        </details>
       </section>`);
+    for (const d of root.querySelectorAll<HTMLDetailsElement>('details')) if (opened.has(d.querySelector('summary')?.textContent?.split(' ·')[0] ?? '')) d.open = true;
     const all = h.monsters();
     for (const c of root.querySelectorAll<HTMLCanvasElement>('canvas[data-dex]')) {
       const mo = all[Number(c.dataset.dex)];

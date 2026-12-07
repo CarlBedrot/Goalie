@@ -27,6 +27,18 @@ export const CATEGORIES: Record<Category, { label: string; form: string; suggest
   },
 };
 
+/**
+ * Every goal done charges the battle ability of its category, so what you do in real life shapes how you fight.
+ * Charges are kept between battles, up to MAX_CHARGES per ability.
+ */
+export const ABILITIES: Record<Category, { name: string; what: string; from: string }> = {
+  body: { name: 'Kraft', what: 'nästa rätta svar gör en extra skada', from: 'kroppsmål' },
+  mind: { name: 'Fokus', what: 'tar bort ett fel svar', from: 'sinnesmål' },
+  heart: { name: 'Värme', what: 'läker ett hjärta', from: 'hjärtamål' },
+  home: { name: 'Sköld', what: 'stoppar skadan från nästa fel svar', from: 'hemmål' },
+};
+export const MAX_CHARGES = 3;
+
 export type Stage = 'egg' | 'baby' | 'child' | 'adult';
 export const STAGE_LABEL: Record<Stage, string> = { egg: 'Ägg', baby: 'Bebis', child: 'Unge', adult: 'Vuxen' };
 
@@ -85,6 +97,8 @@ export type Save = {
   badges: string[];
   /** Monster book: per monster kind, how many times it was met and beaten. */
   dex: Record<string, { seen: number; beaten: number; gold?: number }>;
+  /** Battle abilities charged by goals (see ABILITIES). */
+  charges: Record<Category, number>;
 };
 
 // ---------- streak rewards ----------
@@ -99,7 +113,8 @@ export const HATS: { id: HatId; days: number; name: string }[] = [
 export type Look = { stage: Stage; form: Category | null };
 export type SfxName = 'goal' | 'level' | 'eat' | 'evolve' | 'blip';
 export type GameEvent =
-  | { kind: 'msg'; text: string; sfx?: SfxName }
+  /** toast: a short note that shows for a moment without stopping play; otherwise a text box to tap through. */
+  | { kind: 'msg'; text: string; sfx?: SfxName; toast?: boolean }
   | { kind: 'evolve'; from: Look; to: Look };
 
 const KEY = 'goalie.save.v1';
@@ -166,6 +181,7 @@ export function freshSave(now = Date.now()): Save {
     seenHouse: false,
     badges: [],
     dex: {},
+    charges: { body: 1, mind: 1, heart: 1, home: 1 },
   };
 }
 
@@ -181,6 +197,7 @@ export function load(): Save {
       ...parsed,
       pet: { ...base.pet, ...parsed.pet, points: { ...base.pet.points, ...parsed.pet?.points } },
       know: { ...base.know, ...parsed.know },
+      charges: { ...base.charges, ...parsed.charges },
     } as Save;
     // Older saves counted anonymous berries; turn them into food in the pocket.
     if (!Array.isArray(parsed.pocket)) {
@@ -351,14 +368,17 @@ export function completeGoal(s: Save, id: string, now = Date.now()): GameEvent[]
   s.pocket.push({ id, day: today, title: goal.title, golden: !!bonus });
   p.joy = clamp(p.joy + 8);
   p.points[goal.category] += 1;
+  const charge = bonus ? 2 : 1;
+  s.charges[goal.category] = Math.min(MAX_CHARGES, s.charges[goal.category] + charge);
+  const ability = `${ABILITIES[goal.category].name} +${charge}`;
 
   const events: GameEvent[] = [
     bonus
-      ? { kind: 'msg', text: `Bonusmålet klart! "${goal.title}" ligger nu i fickan som gyllene mat. Dubbel XP: +${gain}.`, sfx: 'level' }
-      : { kind: 'msg', text: `Bra jobbat! "${goal.title}" ligger nu i fickan. Lägg den i skålen! +${gain} XP.`, sfx: 'goal' },
+      ? { kind: 'msg', toast: true, text: `Bonusmål klart! Gyllene mat, +${gain} XP, ${ability}.`, sfx: 'level' }
+      : { kind: 'msg', toast: true, text: `"${goal.title}" klart! +${gain} XP, ${ability}.`, sfx: 'goal' },
     ...bumpStreak(s, today),
   ];
-  if (starving) events.push({ kind: 'msg', text: `${name} är för hungrig för att växa ordentligt. Mata den vid skålen!` });
+  if (starving) events.push({ kind: 'msg', toast: true, text: `${name} är för hungrig för att växa ordentligt.` });
   const after = levelOf(p.xp);
   if (after > before && p.stage !== 'egg') events.push({ kind: 'msg', text: `${name} nådde nivå ${after}!`, sfx: 'level' });
   events.push(...checkEvolution(s));
@@ -379,6 +399,7 @@ export function uncompleteGoal(s: Save, id: string, now = Date.now()): void {
   p.joy = clamp(p.joy - 8);
   const goal = isBonusId(id) ? bonusFor(s, today) : s.goals.find((g) => g.id === id);
   if (goal) p.points[goal.category] = Math.max(0, p.points[goal.category] - 1);
+  if (goal) s.charges[goal.category] = Math.max(0, s.charges[goal.category] - (isBonusId(id) ? 2 : 1));
   if (s.done[today].length === 0 && s.streak.last === today) {
     s.streak.count = Math.max(0, s.streak.count - 1);
     s.streak.last = s.streak.count > 0 ? prevDay(today) : null;
@@ -414,6 +435,20 @@ export function fillBowl(s: Save): BowlResult {
   s.bowlGolden = food.golden;
   s.bowlTitle = food.title;
   return { kind: 'ok', food };
+}
+
+/** Fill an empty bowl from the pocket without a trip to it; returns the food put in, if any. */
+export function autoFillBowl(s: Save): Food | null {
+  if (s.bowlFull || s.pocket.length === 0) return null;
+  const r = fillBowl(s);
+  return r.kind === 'ok' ? r.food ?? null : null;
+}
+
+/** Use one charge of an ability; false if there is none left. */
+export function useCharge(s: Save, c: Category): boolean {
+  if (s.charges[c] <= 0) return false;
+  s.charges[c] -= 1;
+  return true;
 }
 
 /** The pet eats what is in the bowl. */
@@ -485,8 +520,8 @@ export function battleReward(s: Save, correctIds: string[], won: boolean, foe: s
   p.xp += gain;
   const events: GameEvent[] = [
     won
-      ? { kind: 'msg', text: `Seger över ${foe}! ${correctIds.length} rätta svar. +${gain} XP.`, sfx: 'level' }
-      : { kind: 'msg', text: `${p.name} drog sig tillbaka från ${foe}. ${correctIds.length} rätta svar, +${gain} XP. Försök igen!` },
+      ? { kind: 'msg', toast: true, text: `Seger över ${foe}! +${gain} XP.` }
+      : { kind: 'msg', toast: true, text: `${p.name} drog sig tillbaka. +${gain} XP.` },
   ];
   const after = levelOf(p.xp);
   if (after > before) events.push({ kind: 'msg', text: `${p.name} nådde nivå ${after}!`, sfx: 'level' });

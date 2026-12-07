@@ -31,6 +31,8 @@ import {
   noteAnswers,
   reviewIds,
   recordMonster,
+  autoFillBowl,
+  useCharge,
   type GameEvent,
   type Look,
 } from './state';
@@ -223,6 +225,52 @@ function say(text: string) {
   queue.push({ kind: 'msg', text });
 }
 
+// ---------- toasts: short notes that don't stop play ----------
+
+let toasts: { lines: string[]; t: number; life: number }[] = [];
+/** A short note at the top of the screen that fades by itself: no tap needed. */
+function note(text: string) {
+  const lines = wrap(text, boxChars()).slice(0, 3);
+  toasts.push({ lines, t: 0, life: 1.6 + text.length * 0.035 });
+  if (toasts.length > 3) toasts.shift();
+}
+
+function updateToasts(dt: number) {
+  // Only the oldest counts down, so notes show one after another.
+  if (toasts.length && (toasts[0].t += dt) > toasts[0].life) toasts.shift();
+}
+
+function drawToasts() {
+  const t = toasts[0];
+  if (!t) return;
+  const h = t.lines.length * LINE_H + 6;
+  const y = SAFE_TOP + HUD_H + 3;
+  const fade = Math.min(1, t.t / 0.15, (t.life - t.t) / 0.3);
+  ctx.globalAlpha = Math.max(0, fade);
+  rect(ctx, 4, y, VW - 8, h, 3);
+  rect(ctx, 5, y + 1, VW - 10, h - 2, 0);
+  t.lines.forEach((line, i) => drawText(ctx, line, 8, y + 4 + i * LINE_H, 3));
+  ctx.globalAlpha = 1;
+}
+
+/** Food goes in the bowl by itself. Away from the garden the pet eats straight from the pocket. */
+function feedFromPocket() {
+  const p = save.pet;
+  if (p.stage === 'egg' || !save.pocket.length) return;
+  if (inGarden()) {
+    if (autoFillBowl(save)) save_();
+    return;
+  }
+  while (save.pocket.length && p.hunger < 100) {
+    autoFillBowl(save);
+    const { golden, title } = eat(save);
+    note(golden ? `${name()} åt gyllene "${title}" och är proppmätt!` : `${name()} åt "${title}". Mums!`);
+    sfx.eat();
+    showEmote('heart');
+  }
+  save_();
+}
+
 function showEmote(n: EmoteName, seconds = 1.6) {
   emote = { name: n, until: performance.now() + seconds * 1000 };
 }
@@ -242,7 +290,7 @@ function greet() {
     say(`${hello}! Ny dag, nya mål. ${name()} väntar på dig.`);
   }
   const m = mood(save.pet);
-  if (m === 'starving') say(`${name()} är jättehungrig! Klara ett mål och lägg maten i skålen.`);
+  if (m === 'starving') say(`${name()} är jättehungrig! Klara ett mål så blir det mat.`);
   else if (m === 'hungry') say(`${name()} börjar bli hungrig.`);
   save.lastOpenDay = today;
   save_();
@@ -261,7 +309,8 @@ function nextEvent() {
   const ev = queue.shift();
   if (!ev) return;
   if (ev.kind === 'msg') {
-    openBox(ev.text);
+    if (ev.toast) note(ev.text);
+    else openBox(ev.text);
     if (ev.sfx) sfx[ev.sfx]();
   } else if (ev.kind === 'evolve') {
     openBox(ev.from.stage === 'egg' ? 'Oj! Ägget rör på sig...' : `Vad? ${name()} förändras!`);
@@ -295,7 +344,7 @@ function finishEvolution(to: Look, from: Look) {
   anim = null;
   if (from.stage === 'egg') {
     say(`Ägget kläcktes! Säg hej till ${name()}!`);
-    say(`${name()} blir hungrig med tiden. Varje mål du klarar blir mat i fickan. Lägg den i skålen vid huset.`);
+    say(`${name()} blir hungrig med tiden. Varje mål du klarar blir mat, och laddar en förmåga till striderna.`);
   } else if (to.stage === 'adult' && to.form) {
     say(`${name()} utvecklades till ${lookName(to)}!`);
     say(`Det blev ${lookName(to)} för att du klarat flest mål i kategorin ${CATEGORIES[to.form].label}.`);
@@ -343,6 +392,7 @@ const host: MenuHost = {
   onClose: () => {
     menuOpen = false;
     input.clearPresses();
+    queue.push({ kind: 'call', fn: feedFromPocket });
   },
 };
 
@@ -547,7 +597,7 @@ function challenge(mo: Monster) {
     return say(`${name()} är för hungrig för att slåss. Klara ett mål och mata den först!`);
   }
   sfx.open();
-  if (mo.gold) say(`Wow, en gyllene ${info.name}! Den är sällsynt och ger dubbel XP.`);
+  if (mo.gold) note(`En gyllene ${info.name}! Dubbel XP.`);
   if (info.boss) say(`Bossen ${info.name} reser sig! ${info.hearts} liv och nivå ${info.level}. ${BADGES[mo.zone] && !save.badges.includes(mo.zone) ? `Vinn för att få ${BADGES[mo.zone]}!` : ''}`);
   queue.push({
     kind: 'call',
@@ -577,6 +627,12 @@ function challenge(mo: Monster) {
         pool: poolFor(WORLD[currentZone()].topic),
         mastered: save.know.mastered,
         review: reviewIds(save),
+        charges: { ...save.charges },
+        useCharge: (c) => {
+          const ok = useCharge(save, c);
+          save_();
+          return ok;
+        },
         play: (n) => sfx[n](),
         onDone: ({ won, fled, correct, wrong }) => {
           menuOpen = false;
@@ -591,7 +647,7 @@ function challenge(mo: Monster) {
             queue.push({ kind: 'call', fn: () => sfx.victory() });
             say(`Du fick ${badge}! Det syns under STATUS. ${save.badges.length === Object.keys(BADGES).length ? 'Du har alla märken. Du är en riktig systemdesigner!' : ''}`);
           }
-          if (fled && correct.length === 0) say(`Du och ${name()} smet undan.`);
+          if (fled && correct.length === 0) note(`Du och ${name()} smet undan.`);
           else enqueue(battleReward(save, correct, won, mo.gold ? `gyllene ${info.name}` : info.name, mo.gold ? 2 : 1));
           save_();
         },
@@ -608,37 +664,37 @@ function interactAt(x: number, y: number) {
   if (mo) return challenge(mo);
   switch (tileAt(x, y)) {
     case 'c':
-      return say('Aj! Kaktusen sticks.');
+      return note('Aj! Kaktusen sticks.');
     case 'o':
-      return say('En solvarm sten.');
+      return note('En solvarm sten.');
     case 'p':
-      return say('En palm. Skönt med lite skugga.');
+      return note('En palm. Skönt med lite skugga.');
     case 'x':
-      return say('Gamla ben... Här har någon glömt att mata sitt husdjur.');
+      return note('Gamla ben... Här har någon glömt att mata sitt husdjur.');
     case 'T':
-      return say('En uråldrig pelare. Någon har ristat in: "Cacha klokt."');
+      return note('En uråldrig pelare. Någon har ristat in: "Cacha klokt."');
     case '^':
-      return say('Klippväggen är för brant att klättra på.');
+      return note('Klippväggen är för brant att klättra på.');
     case 'V':
-      return say('Kall, mörk grottvägg.');
+      return note('Kall, mörk grottvägg.');
     case 'I':
-      return say('Ett isblock. Du ser din spegelbild i det.');
+      return note('Ett isblock. Du ser din spegelbild i det.');
     case 'k':
-      return say('En glittrande iskristall. Den surrar svagt, som en server i ett kallt rum.');
+      return note('En glittrande iskristall. Den surrar svagt, som en server i ett kallt rum.');
     case 'm':
-      return say('En snögubbe! Någon har gett den en morotsnäsa.');
+      return note('En snögubbe! Någon har gett den en morotsnäsa.');
     case 'y':
-      return say('En snötyngd gran.');
+      return note('En snötyngd gran.');
     case 'q':
-      return say('Den frusna sjön håller inte för att gå på.');
+      return note('Den frusna sjön håller inte för att gå på.');
     case 'Q':
-      return say('Ett mossigt träd. Högt upp hörs fåglar.');
+      return note('Ett mossigt träd. Högt upp hörs fåglar.');
     case 'Z':
-      return say('Skogen är för tät här.');
+      return note('Skogen är för tät här.');
     case 'u':
-      return say('En röd svamp med vita prickar. Ät den inte!');
+      return note('En röd svamp med vita prickar. Ät den inte!');
     case 'r':
-      return say('En porlande bäck. Det finns en bro längre fram.');
+      return note('En porlande bäck. Det finns en bro längre fram.');
     case 'B': {
       const r = fillBowl(save);
       if (r.kind === 'ok' && r.food) {
@@ -674,31 +730,31 @@ function interactAt(x: number, y: number) {
       return say(`Svaret: ${q.a[0]}. ${q.why}`);
     }
     case 'P':
-      return say('En krukväxt. Den verkar trivas.');
+      return note('En krukväxt. Den verkar trivas.');
     case 'X':
-      return say(inGarden() ? 'Ditt lilla hus.' : 'Väggen är tapetserad i ett varmt mönster.');
+      return note(inGarden() ? 'Ditt lilla hus.' : 'Väggen är tapetserad i ett varmt mönster.');
     case 'Y':
-      return say(isNight() ? 'Ute är det mörkt. Stjärnorna lyser.' : 'Solen skiner in genom fönstret.');
+      return note(isNight() ? 'Ute är det mörkt. Stjärnorna lyser.' : 'Solen skiner in genom fönstret.');
     case 'N':
-      return say('Genom fönstret ser du ett mysigt litet rum.');
+      return note('Genom fönstret ser du ett mysigt litet rum.');
     case 'R':
     case 'W':
-      return say('Ditt lilla hus.');
+      return note('Ditt lilla hus.');
     case 'w':
-      return say('Vattnet glittrar i solen.');
+      return note('Vattnet glittrar i solen.');
     case '#':
-      return say('Ett stort, gammalt träd.');
+      return note('Ett stort, gammalt träd.');
     case '*':
-      return say('En rund liten buske. Det prasslar i den.');
+      return note('En rund liten buske. Det prasslar i den.');
   }
 }
 
 function patPet() {
   const p = save.pet;
-  if (p.stage === 'egg') return say('Ägget är varmt. Något rör sig därinne...');
+  if (p.stage === 'egg') return note('Ägget är varmt. Något rör sig därinne...');
   if (isNight() && inGarden() && !save.bowlFull) {
     showEmote('zz');
-    return say(`Zzz... ${name()} sover. Den vaknar klockan ${WAKE_AT}. Sov gott du också!`);
+    return note(`Zzz... ${name()} sover. Den vaknar klockan ${WAKE_AT}. Sov gott du också!`);
   }
   pet.dir = dirTo(player.tx - pet.tx, player.ty - pet.ty);
   const now = performance.now();
@@ -711,16 +767,16 @@ function patPet() {
   const m = mood(p);
   if (m === 'starving') {
     showEmote('drop');
-    say(`${name()} ser svag ut... Den behöver mat. Klara ett mål och lägg maten i skålen.`);
+    note(`${name()} ser svag ut... Den behöver mat. Klara ett mål!`);
   } else if (m === 'hungry') {
     showEmote('bang');
-    say(`${name()} kurrar i magen.`);
+    note(`${name()} kurrar i magen.`);
   } else if (m === 'sad') {
     showEmote('drop');
-    say(`${name()} ser lite ledsen ut. Klara ett mål för att pigga upp den!`);
+    note(`${name()} ser lite ledsen ut. Klara ett mål för att pigga upp den!`);
   } else {
     showEmote('heart');
-    say(m === 'happy' ? `${name()} hoppar av glädje!` : `${name()} gillar att bli klappad.`);
+    note(m === 'happy' ? `${name()} hoppar av glädje!` : `${name()} gillar att bli klappad.`);
   }
 }
 
@@ -876,7 +932,8 @@ function updatePet(dt: number) {
         if (golden) sfx.level();
         else sfx.eat();
         showEmote('heart', golden ? 3 : 1.6);
-        say(golden ? `${name()} åt upp "${title}" och är proppmätt och jätteglad!` : `${name()} åt upp "${title}". Mums!`);
+        note(golden ? `${name()} åt gyllene "${title}" och är proppmätt!` : `${name()} åt "${title}". Mums!`);
+        if (p.hunger < 100) autoFillBowl(save);
       }
       return;
     }
@@ -915,6 +972,7 @@ function update(dt: number) {
     decay(save);
     save_();
   }
+  updateToasts(dt);
   if (menuOpen) return input.clearPresses();
   if (updateTravel(dt)) return input.clearPresses();
 
@@ -1098,14 +1156,8 @@ function drawHud(time: number) {
   drawMeter((x += 9), top + 3, meterW, p.hunger, p.hunger < 25 && p.stage !== 'egg' && blink, '#f0a040');
   draw(ctx, ICON.joy, (x += meterW + 4), top + 2, false, 0);
   drawMeter((x += 9), top + 3, meterW, p.joy, p.joy < 25 && p.stage !== 'egg' && blink, '#f07890');
-  // Food in the pocket (completed goals not yet put in the bowl); the icon turns gold while one is golden.
-  const treats = String(Math.min(999, save.pocket.length));
-  const right = VW - 2 - treats.length * CHAR_W;
-  drawText(ctx, treats, right, top + 2, 0);
-  if (save.pocket.some((f) => f.golden)) draw(ctx, ICON.goldBerry, right - 9, top + 2);
-  else draw(ctx, ICON.berry, right - 9, top + 2, false, 0);
   const lv = `LV${levelOf(p.xp)}`;
-  drawText(ctx, lv, right - 13 - lv.length * CHAR_W, top + 2, 0);
+  drawText(ctx, lv, VW - 2 - lv.length * CHAR_W, top + 2, 0);
 }
 
 function drawButton(r: Hit, label: string) {
@@ -1182,10 +1234,11 @@ function render(time: number) {
   drawWorld(time);
   drawHud(time);
   if (banner) drawBanner(banner);
+  else if (!box) drawToasts();
   if (box) drawBox(box, time);
   else if (!queue.length) {
     drawButtons(time);
-    if (updateReady) drawUpdateButton(time);
+    if (updateReady && !toasts.length) drawUpdateButton(time);
   }
   if (travel) {
     const k = travel.t < FADE ? travel.t / FADE : 1 - (travel.t - FADE) / FADE;
@@ -1263,6 +1316,9 @@ if (new URLSearchParams(location.search).has('debug')) {
       },
       monsters,
       here,
+      get toastText() {
+        return toasts.map((t) => t.lines.join(' ')).join(' | ');
+      },
       get boxText() {
         return box ? box.pages.map((p) => p.join(' ')).join(' ') : null;
       },

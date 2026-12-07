@@ -309,7 +309,7 @@ button {
 }
 .stats {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 8px 12px;
   align-items: center;
   margin: 14px 0 0;
@@ -321,9 +321,14 @@ button {
 }
 .stats dd {
   margin: 0;
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.stats dd .meter {
+  min-width: 60px;
 }
 .meter {
   flex: 1;
@@ -756,4 +761,57 @@ button {
   background: var(--c1);
   border-style: dashed;
   opacity: 0.7;
+}
+
+/* ---------- abilities (charged by goals, used in battle) ---------- */
+.abilities {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+.ability {
+  padding: 8px 2px;
+  border: 3px solid var(--c3);
+  color: var(--c3);
+  font: 700 11px/1.2 var(--pixel);
+  text-transform: uppercase;
+}
+.ability b {
+  display: block;
+  font-size: 15px;
+}
+.ability:disabled {
+  opacity: 0.35;
+}
+.bbox .ready {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8d048;
+}
+.abilities-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.abilities-list li {
+  margin-bottom: 8px;
+  line-height: 1.4;
+}
+.abilities-list small {
+  display: block;
+}
+
+/* ---------- folded STATUS sections ---------- */
+.panel details {
+  margin-top: 10px;
+  border-top: 2px solid var(--c3);
+  padding-top: 8px;
+}
+.panel summary {
+  cursor: pointer;
+  font: 700 15px/1.4 var(--pixel);
+  color: var(--c3);
+  padding: 4px 0;
 }
