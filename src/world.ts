@@ -10,7 +10,7 @@ type Zone = { map: string[]; base: string; walk: string; edge: string };
 
 const ZONES: Record<ZoneId, Zone> = {
   // . grass  ; light grass  * bush  , flowers  # tree  = path  w water  R roof  W wall  N window  D door  S sign  B food bowl
-  // E exit east to the desert  A training dummy
+  // E exit east to the desert  A training dummy  O signpost (in every world, next to each exit)
   garden: {
     base: '.',
     walk: '.,;=ED',
@@ -22,7 +22,7 @@ const ZONES: Record<ZoneId, Zone> = {
       '#......NDWN;;;;S...#',
       '#..;;;;;=;;;;;;;...#',
       '#..B;;;;=;;;;;;.,A.#',
-      '#...;;;;=;;;;;;**..#',
+      '#...;;;;=;;;;;;**.O#',
       '#==================E',
       '#..,**..=...wwww...#',
       '#.......=...wwww.,.#',
@@ -44,12 +44,12 @@ const ZONES: Record<ZoneId, Zone> = {
     edge: '^',
     map: [
       '^^^^^^^^^^^F^^^^^^^^^^^^',
-      '^::~::c::::::~:::::o:::^',
+      '^::~::c:::O::~:::::o:::^',
       '^:::::::::o::::::c:::::^',
       '^::c:::~:::::::::::::~:^',
       '^:::::::::::TT:TT::::::^',
       '^:~:::o:::::T:::T::c:::^',
-      '^:::::::::::::::::::::~^',
+      '^O::::::::::::::::::::~^',
       'G______:::::T:::T::::::^',
       '^:::::_::::::TT:TT:::::^',
       '^::c::_:::~::::::::::o:^',
@@ -81,14 +81,14 @@ const ZONES: Record<ZoneId, Zone> = {
       'V----iiiii-------y---V',
       'V-------------I------V',
       'V--k----y------------V',
-      'V----------iiiii---y-V',
+      'VO---------iiiii---y-V',
       'J-y--I-----iiiii-----V',
       'V----------------k---V',
       'V---m----y-----------V',
       'V------------I----y--V',
       'V-y---k--------------V',
       'V----------------y---V',
-      'V--------------------V',
+      'V--------O-----------V',
       'VVVVVVVVVVHVVVVVVVVVVV',
     ],
   },
@@ -105,7 +105,7 @@ const ZONES: Record<ZoneId, Zone> = {
       'ZgggfgggggggrrgggggggggZ',
       'ZuggggQgggggrrgggfgggQgZ',
       'ZggggggggggrrggggggggggZ',
-      'ZgQgggfgggrrggQggggugggZ',
+      'ZgQgggfgggrrggQgggguggOZ',
       'ZgggggggggbbgggggggggggK',
       'ZggguggggrrggggfgggQgggZ',
       'ZgQgggggrrgggggggggggggZ',

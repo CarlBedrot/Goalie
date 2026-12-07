@@ -373,6 +373,24 @@ function lockedExits(): { x: number; y: number }[] {
     .map(([ch]) => find(ch));
 }
 
+/** A signpost tells where the nearest exit leads, and what opens it if it is locked. */
+function readSignpost(x: number, y: number) {
+  const exits = Object.entries(EXITS)
+    .filter(([, e]) => e.zone === currentZone())
+    .map(([ch, e]) => ({ e, at: find(ch) }))
+    .sort((a, b) => Math.abs(a.at.x - x) + Math.abs(a.at.y - y) - (Math.abs(b.at.x - x) + Math.abs(b.at.y - y)));
+  const near = exits[0];
+  if (!near) return;
+  const [ix, iy] = near.e.inward;
+  const way = ix > 0 ? 'västerut' : ix < 0 ? 'österut' : iy > 0 ? 'norrut' : 'söderut';
+  const lock = UNLOCK[near.e.to];
+  const text =
+    lock && isLocked(near.e.to)
+      ? `Skylt: ${ZONE_NAMES[near.e.to]}, ${way}. Vägen är blockerad. Besegra ${lock.boss} och få ${BADGES[lock.badge]} för att komma förbi.`
+      : `Skylt: ${ZONE_NAMES[near.e.to]}, ${way}. Gå ut genom öppningen här bredvid.`;
+  say(text);
+}
+
 function startTravel(id: ZoneId) {
   target = null;
   if (inGarden() && save.pet.stage === 'egg' && id !== 'house') {
@@ -635,6 +653,8 @@ function interactAt(x: number, y: number) {
       return openMenu('goals');
     case 'D':
       return startTravel('house');
+    case 'O':
+      return readSignpost(x, y);
     case 'A': {
       const n = reviewIds(save).length;
       say(`En träningsdocka. Här kan ${name()} öva utan att bli hungrig, men det ger ingen XP. ${n ? `Du har ${n} ${n === 1 ? 'fråga' : 'frågor'} att repetera.` : ''}`);
@@ -1230,6 +1250,9 @@ if (new URLSearchParams(location.search).has('debug')) {
       },
       monsters,
       here,
+      get boxText() {
+        return box ? box.pages.map((p) => p.join(' ')).join(' ') : null;
+      },
       startTravel,
       lookForUpdate,
       get updateReady() {

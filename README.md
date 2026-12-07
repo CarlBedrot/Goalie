@@ -26,6 +26,7 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
 - **Världskarta:** under STATUS ser du vilka världar du besökt och var bossarna finns.
 - **Uppdateringar:** när en ny version publicerats visas knappen UPPDATERA! i spelet. Under STATUS ser du vilken version du har och kan söka efter uppdatering.
 - **Monsterbok:** under STATUS ser du alla monster. De du inte mött än är svarta siluetter.
+- **Skyltar:** vid varje utgång står en skylt. Läs den så får du veta vilken värld som ligger där, åt vilket håll, och vilket märke som krävs om vägen är blockerad.
 - **Bossar och märken:** varje värld har en boss (Skorpis, Istroll, Ovädret). Första vinsten ger världens märke, som syns under STATUS.
 - **Frostgrottan:** norrut från öknen, öppnas när du slagit Skorpis och fått Sandmärket. Starkare monster (Frostis, Pingla, Istroll) och frågor om databaser och cache.
 - **Strider med kunskap:** tryck på ett monster för att utmana det. Varje rätt svar på en fråga om systemdesign är ett anfall (svarar du inom 8 sekunder blir det en kritisk träff med dubbel skada), varje fel svar

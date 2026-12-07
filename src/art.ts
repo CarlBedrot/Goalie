@@ -920,6 +920,7 @@ export const TILE_ART: Record<string, Sprite> = {
   Y: windowTile,
   M: doormat,
   A: dummy,
+  O: sign,
 };
 export const WATER_FRAMES = [water, shift(water, 2), shift(water, 4), shift(water, 2)];
 export const BOWL = { empty: bowlEmpty, full: bowlFull, golden: bowlGolden };
