@@ -4,6 +4,7 @@ import { openBattle, type BattleScene } from './battle';
 import { CHAR_W, LINE_H, PALETTE, draw, drawText, normalizeText, rect, tint, toCanvas, wrap } from './gfx';
 import { Input } from './input';
 import { openGoals, openStatus, type MenuHost } from './menus';
+import { applyUpdate, checkForUpdate } from './update';
 import { ALL_QUESTIONS, poolFor, type Topic } from './questions';
 import { currentSong, playMusic, setSong, stopMusic, type SongId } from './music';
 import { resumeAudio, setSound, sfx, suspendAudio, unlockAudio } from './sfx';
@@ -184,7 +185,8 @@ window.addEventListener('resize', resize);
 
 /** Screen buttons drawn in the game, recomputed every frame. */
 type Hit = { x: number; y: number; w: number; h: number };
-const buttons: { goals: Hit; status: Hit } = {
+const buttons: { goals: Hit; status: Hit; update: Hit } = {
+  update: { x: 0, y: 0, w: 0, h: 0 },
   goals: { x: 0, y: 0, w: 0, h: 0 },
   status: { x: 0, y: 0, w: 0, h: 0 },
 };
@@ -710,6 +712,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const { x, y } = toGame(e);
   if (inside(buttons.goals, x, y)) return openMenu('goals');
   if (inside(buttons.status, x, y)) return openMenu('status');
+  if (updateReady && inside(buttons.update, x, y)) return startUpdate();
   canvas.setPointerCapture(e.pointerId);
   dragging = true;
   aimAt(x, y, false);
@@ -1054,6 +1057,17 @@ function drawButton(r: Hit, label: string) {
   drawText(ctx, label, r.x + 5, r.y + 4, 3);
 }
 
+/** "UPPDATERA!" under the HUD while a newer build is waiting. */
+function drawUpdateButton(time: number) {
+  const label = 'UPPDATERA!';
+  const w = label.length * CHAR_W + 9;
+  buttons.update = { x: Math.round((VW - w) / 2), y: SAFE_TOP + HUD_H + 4, w, h: 15 };
+  rect(ctx, buttons.update.x + 2, buttons.update.y + 2, w, 15, 'rgba(0,0,0,0.3)');
+  rect(ctx, buttons.update.x, buttons.update.y, w, 15, 3);
+  rect(ctx, buttons.update.x + 1, buttons.update.y + 1, w - 2, 13, Math.floor(time / 500) % 2 ? '#f8d048' : '#ffe890');
+  drawText(ctx, label, buttons.update.x + 5, buttons.update.y + 4, 3);
+}
+
 function drawButtons(time: number) {
   const done = regularDoneCount(save);
   const total = save.goals.length;
@@ -1111,7 +1125,10 @@ function render(time: number) {
   drawHud(time);
   if (banner) drawBanner(banner);
   if (box) drawBox(box, time);
-  else if (!queue.length) drawButtons(time);
+  else if (!queue.length) {
+    drawButtons(time);
+    if (updateReady) drawUpdateButton(time);
+  }
   if (travel) {
     const k = travel.t < FADE ? travel.t / FADE : 1 - (travel.t - FADE) / FADE;
     ctx.globalAlpha = Math.max(0, Math.min(1, k));
@@ -1144,12 +1161,27 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
+// ---------- updates ----------
+
+/** A newer build has been published; a button in the game offers to reload. */
+let updateReady = false;
+async function lookForUpdate() {
+  if (!updateReady && (await checkForUpdate())) updateReady = true;
+}
+function startUpdate() {
+  save_();
+  say('Uppdaterar till senaste versionen...');
+  queue.push({ kind: 'call', fn: () => void applyUpdate() });
+}
+setTimeout(() => void lookForUpdate(), 3000);
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     save_();
     suspendAudio();
   } else {
     resumeAudio();
+    void lookForUpdate();
     decay(save);
     if (save.lastOpenDay !== dayKey()) greet();
   }
@@ -1173,6 +1205,10 @@ if (new URLSearchParams(location.search).has('debug')) {
       },
       monsters,
       here,
+      lookForUpdate,
+      get updateReady() {
+        return updateReady;
+      },
       enterZone,
       get travel() {
         return travel;

@@ -5,6 +5,7 @@ import { HAT_ART, HEAD_TOP, petSprite } from './art';
 import { toCanvas, type Sprite } from './gfx';
 import { pushSupport, subscribe, testNotification } from './push';
 import { ALL_QUESTIONS } from './questions';
+import { applyUpdate, buildLabel, checkForUpdate } from './update';
 import {
   ADULT_LEVEL,
   CATEGORIES,
@@ -236,6 +237,7 @@ export function openStatus(h: MenuHost): void {
   const s = h.save;
   const p = s.pet;
   let pushNote = '';
+  let updateNote = '';
   let subscription = '';
   const support = pushSupport();
   const pushPanel = () =>
@@ -345,6 +347,10 @@ export function openStatus(h: MenuHost): void {
         </div>
         <h3>Påminnelser</h3>
         ${pushHtml}
+        <h3>Version</h3>
+        <p class="meta">Du kör versionen från ${esc(buildLabel())}.</p>
+        <button class="chip" data-act="check-update">Sök efter uppdatering</button>
+        ${updateNote ? `<p class="hint">${esc(updateNote)}</p>` : ''}
         <label class="toggle"><input type="checkbox" name="music" ${s.music ? 'checked' : ''} /> Musik</label>
         <label class="toggle"><input type="checkbox" name="sound" ${s.sound ? 'checked' : ''} /> Ljudeffekter</label>
         <button class="danger${armed === 'reset' ? ' armed' : ''}" data-act="reset">${
@@ -373,6 +379,19 @@ export function openStatus(h: MenuHost): void {
     }
     if (el.dataset.act === 'close') close(h);
     const act = el.dataset.act;
+    if (act === 'check-update') {
+      updateNote = 'Letar...';
+      render();
+      checkForUpdate().then((newer) => {
+        updateNote = newer ? 'En ny version finns! Uppdaterar...' : 'Du har redan senaste versionen.';
+        render();
+        if (newer) {
+          h.persist();
+          setTimeout(() => void applyUpdate(), 600);
+        }
+      });
+      return;
+    }
     if (act === 'push-on' || act === 'push-copy' || act === 'push-test') {
       const done = (note: string) => {
         pushNote = note ? `<p class="hint">${esc(note)}</p>` : '';

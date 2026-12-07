@@ -24,6 +24,7 @@ Mobilanpassad webbapp (PWA) som går att installera på hemskärmen och fungerar
 - **Gyllene monster:** ibland dyker ett gyllene monster upp. Det glittrar och ger dubbel XP.
 - **På natten** är monstren livligare, och i varje värld dyker ett extra monster upp.
 - **Världskarta:** under STATUS ser du vilka världar du besökt och var bossarna finns.
+- **Uppdateringar:** när en ny version publicerats visas knappen UPPDATERA! i spelet. Under STATUS ser du vilken version du har och kan söka efter uppdatering.
 - **Monsterbok:** under STATUS ser du alla monster. De du inte mött än är svarta siluetter.
 - **Bossar och märken:** varje värld har en boss (Skorpis, Istroll, Ovädret). Första vinsten ger världens märke, som syns under STATUS.
 - **Frostgrottan:** norrut från öknen. Starkare monster (Frostis, Pingla, Istroll) och frågor om databaser och cache.

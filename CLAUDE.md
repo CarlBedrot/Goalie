@@ -24,6 +24,7 @@ Saves go to `localStorage` (`goalie.save.v1`). Hand-written service worker in `p
 - `src/input.ts` – keyboard controls (touch lives in main.ts). `src/sfx.ts` – Web Audio beeps and the shared AudioContext.
 - `src/music.ts` – procedural songs per world plus battle music (`SONGS`, `setSong` crossfades; look-ahead scheduler, noise drums). Audio can only start from a user gesture (`onGesture` in main.ts).
 - `src/push.ts` – Web Push subscribe flow (VAPID public key). `scripts/send-reminder.mjs` + `.github/workflows/reminders.yml` send scheduled reminders using the repo secrets `VAPID_PRIVATE_KEY` and `PUSH_SUBSCRIPTION`. Push handlers live in `public/sw.js`.
+- `src/update.ts` – update check for the installed app: `vite.config.ts` bakes a build id into the app (`__BUILD__`) and writes the same id to `dist/version.json`; the app fetches `version.json?t=…` 3 s after start and whenever it comes back to the foreground, and shows an UPPDATERA! button when they differ (also "Sök efter uppdatering" under STATUS). `sw.js` never caches `version.json`.
 - `scripts/make-icons.mjs` – writes PWA icons (dependency-free PNG encoder).
 
 ## Rules of the game (keep in sync with README)
