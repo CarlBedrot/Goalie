@@ -23,7 +23,6 @@ import {
   mood,
   persist,
   regularDoneCount,
-  WAKE_AT,
   battleReward,
   xpForLevel,
   petHearts,
@@ -263,8 +262,7 @@ function feedFromPocket() {
   }
   while (save.pocket.length && p.hunger < 100) {
     autoFillBowl(save);
-    const { golden, title } = eat(save);
-    note(golden ? `${name()} åt gyllene "${title}" och är proppmätt!` : `${name()} åt "${title}". Mums!`);
+    eat(save);
     sfx.eat();
     showEmote('heart');
   }
@@ -751,11 +749,8 @@ function interactAt(x: number, y: number) {
 
 function patPet() {
   const p = save.pet;
-  if (p.stage === 'egg') return note('Ägget är varmt. Något rör sig därinne...');
-  if (isNight() && inGarden() && !save.bowlFull) {
-    showEmote('zz');
-    return note(`Zzz... ${name()} sover. Den vaknar klockan ${WAKE_AT}. Sov gott du också!`);
-  }
+  if (p.stage === 'egg') return showEmote('note');
+  if (isNight() && inGarden() && !save.bowlFull) return showEmote('zz');
   pet.dir = dirTo(player.tx - pet.tx, player.ty - pet.ty);
   const now = performance.now();
   if (now - lastPetPat > 20_000) {
@@ -764,20 +759,9 @@ function patPet() {
     save_();
   }
   sfx.pet();
+  // The pet answers with a face, not a sentence.
   const m = mood(p);
-  if (m === 'starving') {
-    showEmote('drop');
-    note(`${name()} ser svag ut... Den behöver mat. Klara ett mål!`);
-  } else if (m === 'hungry') {
-    showEmote('bang');
-    note(`${name()} kurrar i magen.`);
-  } else if (m === 'sad') {
-    showEmote('drop');
-    note(`${name()} ser lite ledsen ut. Klara ett mål för att pigga upp den!`);
-  } else {
-    showEmote('heart');
-    note(m === 'happy' ? `${name()} hoppar av glädje!` : `${name()} gillar att bli klappad.`);
-  }
+  showEmote(m === 'starving' || m === 'sad' ? 'drop' : m === 'hungry' ? 'bang' : m === 'happy' ? 'note' : 'heart');
 }
 
 // ---------- touch: tap to walk, tap things to use them ----------
@@ -853,8 +837,8 @@ function followTarget() {
   if (target.kind === 'walk') {
     const { x, y } = target;
     if (player.tx === x && player.ty === y) return void (target = null);
-    // Tapped the pet's tile? Walking there is impossible, so go and pat it instead.
-    if (x === pet.tx && y === pet.ty && save.pet.stage !== 'egg') return void (target = { kind: 'pet' });
+    // The pet is standing where you were going: just stop. Only a tap on the pet itself pats it.
+    if (x === pet.tx && y === pet.ty) return void (target = null);
     const d = stepToward(player.tx, player.ty, (tx, ty) => tx === x && ty === y, blockedByPet);
     if (!d || !player.tryStep(d, blockedByPet)) target = null;
     return;
@@ -927,12 +911,11 @@ function updatePet(dt: number) {
       eatTimer += dt;
       if (eatTimer > 0.8) {
         eatTimer = 0;
-        const { golden, title } = eat(save);
+        const { golden } = eat(save);
         save_();
         if (golden) sfx.level();
         else sfx.eat();
         showEmote('heart', golden ? 3 : 1.6);
-        note(golden ? `${name()} åt gyllene "${title}" och är proppmätt!` : `${name()} åt "${title}". Mums!`);
         if (p.hunger < 100) autoFillBowl(save);
       }
       return;
